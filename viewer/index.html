@@ -35,6 +35,23 @@ svg{width:100%;background-color:#f4f9f8;background-image:radial-gradient(#ccdeda
 .legend{margin:12px 0 0;font-size:13px;gap:18px}
 .legend span:before{content:"";display:inline-block;margin-right:5px;width:9px;height:9px;background:var(--color);border-radius:50%}
 #list{max-height:380px;overflow:auto;margin-top:10px}
+#batch{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+#batch:empty{display:none}
+#batch button{text-align:left;flex:1 1 210px;max-width:380px}
+#batch small{display:block}
+#batch button[aria-pressed=true] small{color:white}
+#cases,#search{min-width:0;border:1px solid #bccfcd;border-radius:7px;background:#fff;color:inherit;font:inherit;padding:7px}
+#search{width:100%;margin-top:12px}
+#pager{justify-content:space-between;margin-top:10px}
+#pager[hidden]{display:none}
+#plan [data-point]{cursor:pointer}
+#plan [data-point]:hover{stroke:#152d39;stroke-width:3px}
+#plan text{pointer-events:none}
+#trace,#info{overflow-wrap:anywhere}
+#info{max-height:130px;overflow:auto}
+#batch button,#list button{overflow-wrap:anywhere}
+#focus{font-size:13px}
+#floors{max-height:100px;overflow:auto}
 #list button{display:grid;grid-template-columns:minmax(75px,1fr) 1.55fr auto;width:100%;gap:6px;text-align:left;align-items:center;border:0;border-radius:0;border-bottom:1px solid var(--line);padding:13px 8px}
 #list button.selected{background:#eaf6f4;box-shadow:inset 3px 0 var(--teal)}
 #list strong,#list small{display:block}
@@ -59,10 +76,13 @@ code{color:var(--teal)}
 <main>
 <div class="bar">
 <label class="file"><input id="rooms" type="file" accept=".csv">① <span>选择房间轮廓</span></label>
-<label class="file"><input id="labels" type="file" accept=".csv">② <span>选择文字标注</span></label>
+<label class="file"><input id="labels" type="file" accept=".csv" multiple>② <span>选择文字标注（可多选）</span></label>
 <button id="run">开始核对</button><span class="spacer"></span>
-<button id="demo">载入示例</button><button id="save" disabled>导出 JSON</button>
+<select id="cases" aria-label="内置示例"><option>两层平面图</option><option>房号互换</option><option>共墙边界</option><option>跨层凹角</option></select>
+<button id="demo">载入示例</button><button id="save" disabled>当前 JSON</button>
+<button id="csv" disabled>复查清单 CSV</button>
 </div>
+<div id="batch" role="group" aria-label="切换标注版本"></div>
 <div id="error" role="alert" hidden></div>
 <div id="stats" aria-live="polite"></div>
 <div id="info" hidden></div>
@@ -77,14 +97,18 @@ code{color:var(--teal)}
 <div id="trace" role="status" aria-live="polite"></div>
 </form>
 <div class="grid">
-<section><div class="row"><h2>平面定位</h2><span class="spacer"></span><div id="floors"></div></div>
+<section><div class="row"><h2>平面定位</h2><span class="spacer"></span><button id="focus" disabled>聚焦选中</button><div id="floors"></div></div>
 <svg viewBox="0 0 620 330" id="plan" role="img" aria-label="按楼层绘制的房间轮廓和文字插入点"></svg>
 <div class="legend"><span style="--color:#08766c">相符</span><span style="--color:#c04d23">错位</span><span style="--color:#a16a03">边界或重叠</span><span style="--color:#76509d">外部</span></div>
 </section>
 <section><div class="row"><h2>标注明细</h2><span class="spacer"></span><label><input id="issues" type="checkbox"> 只看待复查</label></div>
-<div id="list">正在载入本地示例…</div></section>
+<input id="search" type="search" aria-label="搜索标注" placeholder="查找楼层、标注 ID、房号或候选房号">
+<div id="list">正在载入本地示例…</div>
+<div id="pager" class="row" hidden><button id="prev">上一页</button><small id="page"></small><button id="next">下一页</button></div></section>
 </div>
 <details><summary>输入格式与判定规则</summary>
+<p>选择一份轮廓，可同时选择多份标注表。每份独立核对，点选版本切换，失败的版本单列。也可以载入房号互换、共墙边界或跨层凹角示例，切换修正前后查看变化。</p>
+<p>点选图上的标注或右侧明细，再点“聚焦选中”查看局部。搜索和筛选只影响明细。JSON 导出当前版本，复查清单 CSV 包含所有版本的汇总、待复查项、缺标和失败信息。表格软件导入时请将编号设为文本，保留前导零。</p>
 <p>原始记录回查按两份文件各自的 CSV 记录编号。引号内的换行不另计，筛选和顶点排序不会改变编号。输入标注表记录号可选中该标注，输入任一轮廓表记录号可高亮所属房间。多边形列出原文件中该房间的全部顶点记录。</p>
 <p>文件使用 UTF-8 编码，首行字段名和顺序如下。单位为毫米，坐标必须是绝对值不超过 10 亿的整数。请将房号列作为文本保留前导零。</p>
 <p>矩形轮廓 <code>sheet,room,x1_mm,y1_mm,x2_mm,y2_mm</code><br>
