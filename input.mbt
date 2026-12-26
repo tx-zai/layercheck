@@ -71,6 +71,9 @@ fn integer(
 ///|
 pub fn read_rooms(text : String) -> Array[Outline] raise InputError {
   let data = records(text, "rooms")
+  if data[0] == vertex_header {
+    return vertex_rooms(data)
+  }
   if data[0] != box_header {
     raise BadInput("rooms: unexpected header")
   }
