@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
+import { reviewCSV } from '../viewer/report.js';
 
 const run = (...args) => spawnSync(process.execPath, ['tools/check.mjs', ...args], {encoding:'utf8'});
 
@@ -99,6 +100,44 @@ test('duplicate diagnostics cite both logical records and identify the input fil
     assert.ok(result.stderr.includes(name+': record 4:'),result.stderr);
     assert.match(result.stderr,/first at record 2/);
   }
+});
+
+test('batch reports preserve order and isolate a failed file from the next pair', () => {
+  const room='examples/swap/rooms.csv';
+  const paths=[room,'examples/swap/before.csv',room,'examples/rooms.csv',room,'examples/swap/after.csv'];
+  const result=run('--batch',...paths);
+  assert.equal(result.status,2);
+  const {totals,jobs}=JSON.parse(result.stdout);
+  assert.deepEqual(totals,{files:3,failed:1,review_count:2,unclaimed:0,possible_swaps:1});
+  assert.deepEqual(jobs.map(j=>j.report.ok),[true,false,true]);
+  assert.equal(jobs[2].report.review_count,0);
+  const csv=run('--batch','--csv',...paths);
+  assert.equal(csv.status,2);
+  assert.equal(csv.stdout,reviewCSV(jobs));
+  assert.ok(csv.stdout.startsWith('\uFEFF'));
+  assert.match(csv.stdout,/2,"rooms.csv","rooms.csv","失败"/);
+  assert.match(csv.stdout,/3,"rooms.csv","after.csv","汇总"/);
+  assert.match(csv.stdout,/"\[\[3\]\]","B"/);
+  assert.equal(run('--batch',...paths.slice(0,2)).status,1);
+  assert.equal(run('--batch',...paths.slice(-2)).status,0);
+  assert.equal(run('--batch',...paths.slice(1)).stdout,'');
+});
+
+test('review CSV keeps missing rooms, escapes quotes and neutralizes formula prefixes', t => {
+  const dir=mkdtempSync(join(tmpdir(),'lc-review-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const file=join(dir,'=unsafe.csv');
+  writeFileSync(file,'label_id,sheet,claimed_room,x_mm,y_mm\n"  =A1,""label""",F1,009,-1,2\n');
+  const report=run('--csv','examples/vertices.csv',file);
+  assert.equal(report.status,1);
+  assert.ok(report.stdout.includes("\"'=unsafe.csv\""));
+  assert.ok(report.stdout.includes("\"'  =A1,\"\"label\"\"\""));
+  assert.ok(report.stdout.includes('"009",-1,2'));
+  assert.equal((report.stdout.match(/"缺标"/g) ?? []).length,3);
+  assert.ok(report.stdout.includes('"3 5 7 9"'));
+  assert.ok(report.stdout.trim().split('\r\n').every(row=>
+    row.match(/(?:"(?:[^"]|"")*"|-?\d+)(?=,|$)/g).length===18));
+  assert.equal(run('--csv',file,'examples/labels.csv').stdout,'');
 });
 
 test('bad data and missing files fail without a partial report', () => {
