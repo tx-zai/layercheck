@@ -27,8 +27,8 @@ priv enum Relation {
 }
 
 ///|
-/// A coordinate difference is at most 2e9, so the absolute value of
-///  the difference of two products fits into a signed 64-bit integer.
+/// Differences fit in Int32. The difference of products is at most
+/// 8e18 in absolute value, within signed Int64.
 fn in_range(p : (Int32, Int32)) -> Bool {
   let (x, y) = p
   x >= -1000000000 && x <= 1000000000 && y >= -1000000000 && y <= 1000000000
@@ -92,45 +92,59 @@ struct Plan {
 }
 
 ///|
+/// Reject invalid rings and duplicate IDs per sheet. The snapshot owns
+/// its vertices so later changes to the input cannot invalidate bounds.
 pub fn prepare(outlines : Array[Outline]) -> Plan? {
-  let sheets : Map[String, Map[String, Region]] = Map([])
+  let plan : Plan = { sheets: Map([]), }
   for outline in outlines {
-    let rooms = sheets.get_or_init(outline.sheet, () => Map([]))
     if outline.sheet.trim().is_empty() ||
       outline.id.trim().is_empty() ||
-      rooms.contains(outline.id) ||
       !simple(outline.vertices) {
       return None
     }
-    let (x, y) = outline.vertices[0]
-    let mut left = x
-    let mut right = x
-    let mut bottom = y
-    let mut top = y
-    for p in outline.vertices {
-      if p.0 < left {
-        left = p.0
-      }
-      if p.0 > right {
-        right = p.0
-      }
-      if p.1 < bottom {
-        bottom = p.1
-      }
-      if p.1 > top {
-        top = p.1
-      }
+    if plan.sheets.get(outline.sheet) is Some(rooms) &&
+      rooms.contains(outline.id) {
+      return None
     }
-    rooms[outline.id] = {
-      low: (left, bottom),
-      high: (right, top),
-      vertices: outline.vertices.copy(),
-    }
+    plan.insert_valid_outline(outline)
   }
-  Some({ sheets, })
+  Some(plan)
 }
 
 ///|
+/// Only call after validation at the input boundary. The CSV importer
+/// checks polygon simplicity while the original record IDs are available.
+fn Plan::insert_valid_outline(self : Plan, outline : Outline) -> Unit {
+  let rooms = self.sheets.get_or_init(outline.sheet, () => Map([]))
+  let (x, y) = outline.vertices[0]
+  let mut left = x
+  let mut right = x
+  let mut bottom = y
+  let mut top = y
+  for p in outline.vertices {
+    if p.0 < left {
+      left = p.0
+    }
+    if p.0 > right {
+      right = p.0
+    }
+    if p.1 < bottom {
+      bottom = p.1
+    }
+    if p.1 > top {
+      top = p.1
+    }
+  }
+  rooms[outline.id] = {
+    low: (left, bottom),
+    high: (right, top),
+    vertices: outline.vertices.copy(),
+  }
+}
+
+///|
+/// Return every touching room on a boundary, including interiors of
+/// overlapping rooms. Lookups never cross sheet boundaries.
 pub fn Plan::check(
   self : Plan,
   sheet : String,

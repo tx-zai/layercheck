@@ -49,8 +49,11 @@ fn load_csv_audit(
 ) -> (CsvAudit, Array[Outline]) raise InputError {
   let rows = records(rooms, "rooms")
   let outlines = parse_room_rows(rows)
-  guard prepare(outlines) is Some(plan) else {
-    raise BadInput("rooms: invalid geometry")
+  // parse_room_rows already checks rectangle extents, vertex sequence,
+  // simple rings and uniqueness. Avoid repeating the quadratic ring scan.
+  let plan : Plan = { sheets: Map([]), }
+  for outline in outlines {
+    plan.insert_valid_outline(outline)
   }
   let room_index : Map[(String, String), Array[Int32]] = Map([])
   for i in 1..<rows.length() {

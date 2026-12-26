@@ -69,6 +69,7 @@ fn integer(
 }
 
 ///|
+/// Load non-empty rectangle or vertex records and reject invalid outlines.
 pub fn read_rooms(text : String) -> Array[Outline] raise InputError {
   parse_room_rows(records(text, "rooms"))
 }
@@ -115,6 +116,7 @@ fn parse_room_rows(
 }
 
 ///|
+/// Decode one row per label. An empty survey still needs a header.
 pub fn read_labels(text : String) -> Array[Label] raise InputError {
   parse_label_rows(text, Map([]))
 }
@@ -147,6 +149,7 @@ fn parse_label_rows(
 }
 
 ///|
+/// Check both tables. An input error aborts the whole survey.
 pub fn audit_csv(rooms : String, labels : String) -> Report raise InputError {
   audit_csv_with_sources(rooms, labels).report
 }
