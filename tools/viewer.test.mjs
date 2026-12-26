@@ -8,6 +8,9 @@ const controller = page.split('<script type="module">')[1].split('</script>')[0]
 
 test('the standalone file bundles its only import and a syntactically valid controller', () => {
   assert.match(page,/MIT License/);
+  assert.match(page,/Apache License/);
+  assert.match(page,/International Digital Economy Academy/);
+  assert.doesNotMatch(page,/<!--NOTICES-->/);
   assert.match(page,/connect-src 'none'/);
   assert.doesNotMatch(page,/<script[^>]*\bsrc=/i);
   const result = spawnSync(process.execPath, ['--input-type=module','--check'], {input:controller,encoding:'utf8'});

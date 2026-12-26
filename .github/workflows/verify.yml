@@ -28,19 +28,30 @@ jobs:
           moon check --deny-warn
           moon info
           git diff --exit-code
+          moon doc
       - name: Exercise three backends
         run: |
           moon test --target wasm-gc --deny-warn
           moon test --target wasm --deny-warn
           moon test --target js --deny-warn
+          moon run examples/demo
+          moon coverage analyze
       - name: Verify CLI and offline viewer
         run: |
           moon build --target js --release
           node tools/viewer.mjs
           node --test tools/check.test.mjs tools/viewer.test.mjs
+      - name: Verify Mooncakes contents and rebuild from the archive
+        run: python3 tools/verify-package.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: LayerCheck
           path: _build/LayerCheck.html
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: LayerCheck-mooncakes
+          path: _build/verified/*.zip
           if-no-files-found: error
           retention-days: 14
