@@ -9,6 +9,8 @@ import {
 // Values
 pub fn audit_csv(String, String) -> Report raise InputError
 
+pub fn audit_csv_with_sources(String, String) -> CsvAudit raise InputError
+
 pub fn audit_json(String, String, include_outlines? : Bool) -> String
 
 pub fn check(Array[Outline], String, String, (Int32, Int32)) -> Finding
@@ -27,6 +29,13 @@ pub suberror InputError {
 }
 
 // Types and methods
+pub struct CsvAudit {
+  report : Report
+  // private fields
+}
+pub fn CsvAudit::label_record(Self, String, String) -> Int32?
+pub fn CsvAudit::room_records(Self, String, String) -> Array[Int32]
+
 #derive(Eq, @debug.Debug)
 pub(all) struct Decision {
   label : Label

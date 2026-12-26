@@ -70,7 +70,13 @@ fn integer(
 
 ///|
 pub fn read_rooms(text : String) -> Array[Outline] raise InputError {
-  let data = records(text, "rooms")
+  parse_room_rows(records(text, "rooms"))
+}
+
+///|
+fn parse_room_rows(
+  data : Array[Array[String]],
+) -> Array[Outline] raise InputError {
   if data[0] == vertex_header {
     return vertex_rooms(data)
   }
@@ -80,16 +86,18 @@ pub fn read_rooms(text : String) -> Array[Outline] raise InputError {
   if data.length() == 1 {
     raise BadInput("rooms: at least one room required")
   }
-  let seen : Map[(String, String), Bool] = Map([])
+  let seen : Map[(String, String), Int32] = Map([])
   let rooms : Array[Outline] = []
   for i in 1..<data.length() {
     let row = data[i]
     let at = "rooms: record \{i+1}"
     let key = (row[0], row[1])
-    if seen.contains(key) {
-      raise BadInput("\{at}: duplicate room on sheet")
+    if seen.get(key) is Some(previous) {
+      raise BadInput(
+        "\{at}: duplicate room on sheet (first at record \{previous})",
+      )
     }
-    seen[key] = true
+    seen[key] = i + 1
     let x = integer(row[2], at, box_header[2])
     let y = integer(row[3], at, box_header[3])
     let x2 = integer(row[4], at, box_header[4])
@@ -108,6 +116,14 @@ pub fn read_rooms(text : String) -> Array[Outline] raise InputError {
 
 ///|
 pub fn read_labels(text : String) -> Array[Label] raise InputError {
+  parse_label_rows(text, Map([]))
+}
+
+///|
+fn parse_label_rows(
+  text : String,
+  sources : Map[(String, String), Int32],
+) -> Array[Label] raise InputError {
   let data = records(text, "labels")
   if data[0] != label_header {
     raise BadInput("labels: unexpected header")
@@ -116,6 +132,13 @@ pub fn read_labels(text : String) -> Array[Label] raise InputError {
   for i in 1..<data.length() {
     let row = data[i]
     let at = "labels: record \{i+1}"
+    let key = (row[1], row[0])
+    if sources.get(key) is Some(previous) {
+      raise BadInput(
+        "\{at}: repeated label ID on same sheet (first at record \{previous})",
+      )
+    }
+    sources[key] = i + 1
     let x = integer(row[3], at, label_header[3])
     let y = integer(row[4], at, label_header[4])
     labels.push({ id: row[0], sheet: row[1], claim: row[2], point: (x, y), })
@@ -125,18 +148,7 @@ pub fn read_labels(text : String) -> Array[Label] raise InputError {
 
 ///|
 pub fn audit_csv(rooms : String, labels : String) -> Report raise InputError {
-  audit_outlines(read_rooms(rooms), labels)
-}
-
-///|
-fn audit_outlines(
-  outlines : Array[Outline],
-  labels : String,
-) -> Report raise InputError {
-  guard prepare(outlines) is Some(plan) else {
-    raise BadInput("rooms: invalid geometry")
-  }
-  plan.audit(read_labels(labels))
+  audit_csv_with_sources(rooms, labels).report
 }
 
 ///|

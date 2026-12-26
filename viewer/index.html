@@ -38,6 +38,14 @@ svg{width:100%;background-color:#f4f9f8;background-image:radial-gradient(#ccdeda
 #list button{display:grid;grid-template-columns:minmax(75px,1fr) 1.55fr auto;width:100%;gap:6px;text-align:left;align-items:center;border:0;border-radius:0;border-bottom:1px solid var(--line);padding:13px 8px}
 #list button.selected{background:#eaf6f4;box-shadow:inset 3px 0 var(--teal)}
 #list strong,#list small{display:block}
+#lookup{margin-bottom:16px;display:block}
+#lookup select,#lookup input{font:inherit;color:inherit;padding:6px 8px;border-radius:6px;border:1px solid #afc7c4;background:white}
+#lookup input{width:7em}
+#lookup fieldset{padding:0;margin:0;border:0;min-width:0}
+#trace{margin-top:8px;color:var(--teal);overflow-wrap:anywhere;max-height:110px;overflow:auto}
+#trace:empty{display:none}
+#trace.invalid{color:#9b3715}
+#list .selected strong{color:var(--teal)}
 .tag{font-size:13px;border:1px solid;border-radius:6px;padding:1px 7px;white-space:nowrap}
 #info,#error{padding:10px 14px;overflow-wrap:anywhere;border-radius:8px;background:#fff3df;color:#74470d;margin-bottom:16px}
 #error{margin:10px 0;background:#fff0eb;color:#9b3715}
@@ -57,6 +65,16 @@ code{color:var(--teal)}
 <div id="error" role="alert" hidden></div>
 <div id="stats" aria-live="polite"></div>
 <div id="info" hidden></div>
+<form id="lookup" class="bar" novalidate>
+<fieldset class="row" id="lookupFields" disabled>
+<h2>原始记录回查</h2>
+<select id="table" aria-label="来源表"><option value="labels">标注表</option><option value="rooms">轮廓表</option></select>
+<input id="record" type="number" inputmode="numeric" min="2" step="1" aria-label="CSV 记录号" placeholder="记录号" required>
+<button type="submit">定位</button>
+<small>表头为第 1 条，数据从第 2 条开始</small>
+</fieldset>
+<div id="trace" role="status" aria-live="polite"></div>
+</form>
 <div class="grid">
 <section><div class="row"><h2>平面定位</h2><span class="spacer"></span><div id="floors"></div></div>
 <svg viewBox="0 0 620 330" id="plan" role="img" aria-label="按楼层绘制的房间轮廓和文字插入点"></svg>
@@ -66,6 +84,7 @@ code{color:var(--teal)}
 <div id="list">正在载入本地示例…</div></section>
 </div>
 <details><summary>输入格式与判定规则</summary>
+<p>原始记录回查按两份文件各自的 CSV 记录编号。引号内的换行不另计，筛选和顶点排序不会改变编号。输入标注表记录号可选中该标注，输入任一轮廓表记录号可高亮所属房间。多边形列出原文件中该房间的全部顶点记录。</p>
 <p>文件使用 UTF-8 编码，首行字段名和顺序如下。单位为毫米，坐标必须是绝对值不超过 10 亿的整数。请将房号列作为文本保留前导零。</p>
 <p>矩形轮廓 <code>sheet,room,x1_mm,y1_mm,x2_mm,y2_mm</code><br>
 或单环多边形 <code>sheet,room,vertex,x_mm,y_mm</code>，顶点编号从 1 连续递增。<br>

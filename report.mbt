@@ -1,5 +1,5 @@
 ///|
-fn Decision::to_json(self : Decision) -> Json {
+fn Decision::to_json(self : Decision, source_record : Int32) -> Json {
   let (status, candidates) = match self.finding {
     Matched => ("matched", [self.label.claim])
     Misplaced(room) => ("misplaced", [room])
@@ -9,6 +9,7 @@ fn Decision::to_json(self : Decision) -> Json {
     InvalidInput => ("invalid", [])
   }
   {
+    "source_record": Json(source_record),
     "label_id": Json(self.label.id),
     "sheet": Json(self.label.sheet),
     "claimed_room": Json(self.label.claim),
@@ -29,14 +30,26 @@ pub fn audit_json(
   include_outlines~ : Bool = false,
 ) -> String {
   let json : Json = try {
-    let outlines = read_rooms(rooms)
-    let report = audit_outlines(outlines, labels)
+    let (audit, outlines) = load_csv_audit(rooms, labels)
+    let report = audit.report
+    let decisions = report.decisions.map(d => {
+      d.to_json(audit.labels[(d.label.sheet, d.label.id)])
+    })
+    let room_sources : Array[Json] = []
+    for key, rows in audit.rooms {
+      room_sources.push({
+        "sheet": Json(key.0),
+        "room": Json(key.1),
+        "source_records": Json(rows),
+      })
+    }
     let fields : Map[String, Json] = {
       "ok": true,
       "review_count": Json(report.review_count()),
       "unclaimed": Json(report.unclaimed),
       "possible_swaps": Json(report.possible_swaps()),
-      "decisions": Json(report.decisions.map(d => d.to_json())),
+      "decisions": Json(decisions),
+      "room_sources": Json(room_sources),
     }
     if include_outlines {
       fields["outlines"] = Json(outlines)

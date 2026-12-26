@@ -6,7 +6,65 @@ const statuses = {
   boundary:['边界','#996308'], overlap:['重叠','#996308'], outside:['外部','#76509d']
 };
 const inputs = [$('rooms'),$('labels')];
-let report, sheet, selected, generation = 0;
+let report, sheet, selected, selectedRoom, generation = 0;
+const labelRecords = new Map();
+const roomRecords = new Map();
+const sourcesBySheet = new Map();
+
+function indexSources(data) {
+  for (const d of data.decisions) labelRecords.set(d.source_record,d);
+  for (const source of data.room_sources) {
+    if (!sourcesBySheet.has(source.sheet)) sourcesBySheet.set(source.sheet,new Map());
+    sourcesBySheet.get(source.sheet).set(source.room,source.source_records);
+    for (const n of source.source_records) roomRecords.set(n,source);
+  }
+}
+function roomSource(floor,id) {
+  const numbers = sourcesBySheet.get(floor)?.get(id);
+  return id + (numbers ? '（轮廓表 #' + numbers.join('、#') + '）' : '（无对应轮廓）');
+}
+function trace(message,invalid=false) {
+  $('trace').classList.toggle('invalid',invalid);
+  $('trace').textContent=message;
+  $('trace').scrollTop=0;
+}
+function selectLabel(d) {
+  selected=d;
+  selectedRoom=null;
+  sheet=d.sheet;
+  $('table').value='labels';
+  $('record').value=d.source_record;
+  const rooms = [...new Set([d.claimed_room,...d.candidates])];
+  trace('标注表 #'+d.source_record+' · '+sheet+' / '+d.label_id+' · 标注 '+d.claimed_room+
+    ' → '+(d.candidates.join(' / ') || '无候选')+'　'+rooms.map(id=>roomSource(sheet,id)).join('　'));
+}
+$('lookup').onsubmit=event=>{
+  event.preventDefault();
+  if (!report) return;
+  const n=$('record').valueAsNumber;
+  const labels=$('table').value==='labels';
+  const records=labels?labelRecords:roomRecords;
+  if (!records.has(n)) {
+    trace(records.size ? '请输入 2 至 '+(records.size+1)+' 之间的整数记录号。' : '该表只有表头，没有数据记录。',true);
+    return;
+  }
+  if (labels) {
+    const d=records.get(n);
+    if (!needsReview(d)) $('issues').checked=false;
+    selectLabel(d);
+  } else {
+    selected=null;
+    selectedRoom=records.get(n);
+    sheet=selectedRoom.sheet;
+    trace('轮廓表 #'+n+' · '+sheet+' / '+roomSource(sheet,selectedRoom.room));
+  }
+  render();
+  const row=$('list').querySelector('.selected');
+  if (row) $('list').scrollTop=row.offsetTop-$('list').offsetTop;
+};
+function needsReview(d) {
+  return d.status!=='matched' || !d.known_room || d.claim_count>1;
+}
 
 function node(tag,text,cls) {
   const el = document.createElement(tag);
@@ -36,7 +94,7 @@ function draw() {
   const xy = ([x,y]) => [310+(x-(maxX+minX)/2)*scale,165-(y-(maxY+minY)/2)*scale];
   for (const room of rooms) {
     const coords = room.vertices.map(xy);
-    const active = selected?.candidates.includes(room.id);
+    const active = selectedRoom?.room===room.id || selected?.candidates.includes(room.id);
     shape('polygon',{points:coords.join(' '),fill:active?'#b9dfd9':'#dfebe9',
       'fill-opacity':.7,stroke:'#436669','stroke-width':2});
     let l=Infinity,r=-Infinity,t=Infinity,b=-Infinity;
@@ -58,15 +116,21 @@ function render() {
   for (const name of floors) {
     const btn = node('button',name);
     btn.setAttribute('aria-pressed',name===sheet);
-    btn.onclick = () => { sheet=name; selected=null; render(); };
+    btn.onclick = () => {
+      sheet=name;
+      selected=selectedRoom=null;
+      $('record').value='';
+      trace('');
+      render();
+    };
     $('floors').append(btn);
   }
   $('list').replaceChildren();
   for (const d of report.decisions) {
-    if ($('issues').checked && d.status==='matched' && d.known_room && d.claim_count===1) continue;
+    if ($('issues').checked && !needsReview(d)) continue;
     const btn = node('button','',d===selected?'selected':'');
     const heading = node('div','');
-    heading.append(node('strong',d.label_id),node('small',d.sheet+' 层'));
+    heading.append(node('strong',d.label_id),node('small',d.sheet+' · #'+d.source_record));
     const detail = node('div','标注 '+d.claimed_room+' → '+(d.candidates.join(' / ')||'无'));
     const notes=[];
     if (!d.known_room) notes.push('房号不存在');
@@ -76,7 +140,7 @@ function render() {
     const tag = node('span',label,'tag');
     tag.style.color=color;
     btn.append(heading,detail,tag);
-    btn.onclick = () => { sheet=d.sheet; selected=d; render(); };
+    btn.onclick = () => { selectLabel(d); render(); };
     $('list').append(btn);
   }
   if (!$('list').children.length) $('list').textContent='当前条件下没有标注。';
@@ -85,6 +149,11 @@ function render() {
 
 function reset() {
   report=null;
+  selected=selectedRoom=null;
+  for (const index of [labelRecords,roomRecords,sourcesBySheet]) index.clear();
+  $('lookup').reset();
+  $('lookupFields').disabled=true;
+  trace('');
   $('save').disabled=true;
   $('error').hidden=$('info').hidden=true;
   for(const part of ['plan','floors','stats','list']) $(part).replaceChildren();
@@ -94,8 +163,10 @@ function load(pair,source) {
   const data = JSON.parse(preview_json(...pair));
   if (!data.ok) throw new Error(data.error);
   report=data;
-  selected=data.decisions[0];
-  sheet=selected?.sheet ?? data.outlines[0].sheet;
+  indexSources(data);
+  $('lookupFields').disabled=false;
+  sheet=data.outlines[0].sheet;
+  if (data.decisions.length) selectLabel(data.decisions[0]);
   $('save').disabled=false;
   $('issues').checked=false;
   for (const [title,n] of [['标注',data.decisions.length],['待复查',data.review_count],
@@ -106,7 +177,7 @@ function load(pair,source) {
   }
   const src=node('span',source); src.id='source'; $('stats').append(src);
   const msgs=data.possible_swaps.map(s=>s.sheet+' · '+s.first_label+' 和 '+s.second_label+' 可能互换，请核对原图');
-  if (data.unclaimed.length) msgs.push('缺标房间　'+data.unclaimed.map(r=>r.sheet+' / '+r.room).join('、'));
+  if (data.unclaimed.length) msgs.push('缺标房间　'+data.unclaimed.map(r=>r.sheet+' / '+roomSource(r.sheet,r.room)).join('、'));
   $('info').textContent=msgs.join('。 ');
   $('info').hidden=!msgs.length;
   render();
@@ -135,7 +206,14 @@ $('demo').onclick=()=>{
   for (const input of inputs) {input.value='';input.onchange();}
   try {load(demo,'自制示例 · 两层平面图');} catch(err) {showError(err);}
 };
-$('issues').onchange=render;
+$('issues').onchange=()=>{
+  if ($('issues').checked && selected && !needsReview(selected)) {
+    selected=null;
+    $('record').value='';
+    trace('');
+  }
+  render();
+};
 $('save').onclick=()=>{
   if (!report) return;
   const {outlines,...data}=report;

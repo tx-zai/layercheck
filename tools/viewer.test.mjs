@@ -21,6 +21,9 @@ test('the embedded engine supplies drawable vertices and the same decisions as t
   const {outlines,...report} = JSON.parse(preview_json(...pair));
   assert.deepEqual(report,JSON.parse(audit_json(...pair)));
   assert.equal(report.review_count,4);
+  assert.equal(report.decisions.find(d=>d.label_id==='L4').source_record,5);
+  assert.deepEqual(report.room_sources.find(r=>r.source_records.includes(5)),
+    {sheet:'F1',room:'002',source_records:[3,5,7,9]});
   assert.equal(outlines.find(r=>r.sheet==='F2').vertices.length,6);
   assert.equal(JSON.parse(preview_json('bad','bad')).ok,false);
 });

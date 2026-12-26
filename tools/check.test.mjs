@@ -15,6 +15,12 @@ test('both room formats agree with the manual five-row fixture', () => {
     const report = JSON.parse(result.stdout);
     assert.equal(report.review_count,4);
     assert.deepEqual(report.unclaimed,[]);
+    assert.deepEqual(report.decisions.map(d=>d.source_record),[2,3,4,5,6]);
+    assert.deepEqual(report.room_sources,[
+      {sheet:'F1',room:'001',source_records:input==='rooms'?[2]:[2,4,6,8]},
+      {sheet:'F1',room:'002',source_records:input==='rooms'?[3]:[3,5,7,9]},
+      {sheet:'F2',room:'001',source_records:input==='rooms'?[4]:[10,11,12,13,14,15]}
+    ]);
     assert.deepEqual(report.possible_swaps,[{sheet:"F1",first_label:"L1",second_label:"L2"}]);
     assert.deepEqual(report.decisions.map(d =>
       [d.label_id, d.status, d.candidates.join('|')].join(',')), golden);
@@ -30,8 +36,41 @@ test('return 0 on complete coverage and 1 when labels are missing', t => {
   const empty = run('examples/rooms.csv', path);
   assert.equal(empty.status,1);
   assert.equal(JSON.parse(empty.stdout).unclaimed.length,3);
+  assert.deepEqual(JSON.parse(empty.stdout).room_sources.map(r=>r.source_records),[[2],[3],[4]]);
   writeFileSync(path,header+'a,F1,001,1,1\nb,F1,002,6000,1\nc,F2,001,1,1');
   assert.equal(run('examples/rooms.csv',path).status,0);
+});
+
+test('quoted newlines count once, including repeated claims and unknown rooms', t => {
+  const dir = mkdtempSync(join(tmpdir(),'layercheck-records-'));
+  t.after(() => rmSync(dir, {force:true,recursive:true}));
+  const path = join(dir,'points.csv');
+  const header = '\uFEFFlabel_id,sheet,claimed_room,x_mm,y_mm\r\n';
+  writeFileSync(path,header+'"L\r\n1",F1,001,1,1\r\nB,F1,001,4000,3\r\nC,F2,404,1,2');
+  const result = run('examples/rooms.csv',path);
+  assert.equal(result.status,1);
+  const {decisions} = JSON.parse(result.stdout);
+  assert.deepEqual(decisions.map(d=>[d.source_record,d.label_id,d.claim_count,d.known_room]),[
+    [2,'L\r\n1',2,true],[3,'B',2,true],[4,'C',1,false]
+  ]);
+});
+
+test('duplicate diagnostics cite both logical records and identify the input file', t => {
+  const dir = mkdtempSync(join(tmpdir(),'layercheck-duplicates-'));
+  t.after(() => rmSync(dir, {force:true,recursive:true}));
+  const path = join(dir,'patch.csv');
+  const data = [
+    ['labels','label_id,sheet,claimed_room,x_mm,y_mm\n"a\nb",F1,001,1,1\nb,F2,001,1,1\n"a\nb",F1,002,2,2'],
+    ['rooms','sheet,room,x1_mm,y1_mm,x2_mm,y2_mm\nF1,001,0,0,5,5\nF2,001,0,0,5,5\nF1,001,1,1,6,6']
+  ];
+  for (const [name,csv] of data) {
+    writeFileSync(path,csv);
+    const result = name==='labels' ? run('examples/rooms.csv',path) : run(path,'examples/labels.csv');
+    assert.equal(result.status,2);
+    assert.equal(result.stdout,'');
+    assert.ok(result.stderr.includes(name+': record 4:'),result.stderr);
+    assert.match(result.stderr,/first at record 2/);
+  }
 });
 
 test('bad data and missing files fail without a partial report', () => {
