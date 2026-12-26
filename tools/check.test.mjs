@@ -15,6 +15,7 @@ test('both room formats agree with the manual five-row fixture', () => {
     const report = JSON.parse(result.stdout);
     assert.equal(report.review_count,4);
     assert.deepEqual(report.unclaimed,[]);
+    assert.deepEqual(report.possible_swaps,[{sheet:"F1",first_label:"L1",second_label:"L2"}]);
     assert.deepEqual(report.decisions.map(d =>
       [d.label_id, d.status, d.candidates.join('|')].join(',')), golden);
   }

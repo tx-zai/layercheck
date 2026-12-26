@@ -68,12 +68,20 @@ pub(all) struct Report {
   decisions : Array[Decision]
   unclaimed : Array[RoomKey]
 }
+pub fn Report::possible_swaps(Self) -> Array[Swap]
 pub fn Report::review_count(Self) -> Int32
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct RoomKey {
   sheet : String
   room : String
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct Swap {
+  sheet : String
+  first_label : String
+  second_label : String
 }
 
 // Type aliases

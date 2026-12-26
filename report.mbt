@@ -30,6 +30,7 @@ pub fn audit_json(rooms : String, labels : String) -> String {
       "ok": true,
       "review_count": Json(report.review_count()),
       "unclaimed": Json(report.unclaimed),
+      "possible_swaps": Json(report.possible_swaps()),
       "decisions": Json(report.decisions.map(d => d.to_json())),
     }
   } catch {
