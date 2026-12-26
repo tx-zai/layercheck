@@ -7,11 +7,17 @@ import {
 }
 
 // Values
+pub fn audit_csv(String, String) -> Report raise InputError
+
 pub fn check(Array[Outline], String, String, (Int32, Int32)) -> Finding
 
 pub fn parse_csv(String) -> Array[Array[String]] raise InputError
 
 pub fn prepare(Array[Outline]) -> Plan?
+
+pub fn read_labels(String) -> Array[Label] raise InputError
+
+pub fn read_rooms(String) -> Array[Outline] raise InputError
 
 // Errors
 pub suberror InputError {
