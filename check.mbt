@@ -89,33 +89,36 @@ priv struct Region {
 /// A snapshot of validated outlines indexed by sheet and room.
 struct Plan {
   sheets : Map[String, Map[String, Region]]
+  indexes : Map[String, SpatialTree]
 }
 
 ///|
 /// Reject invalid rings and duplicate IDs per sheet. The snapshot owns
 /// its vertices so later changes to the input cannot invalidate bounds.
 pub fn prepare(outlines : Array[Outline]) -> Plan? {
-  let plan : Plan = { sheets: Map([]), }
+  let sheets : Map[String, Map[String, Region]] = Map([])
   for outline in outlines {
     if outline.sheet.trim().is_empty() ||
       outline.id.trim().is_empty() ||
       !simple(outline.vertices) {
       return None
     }
-    if plan.sheets.get(outline.sheet) is Some(rooms) &&
-      rooms.contains(outline.id) {
+    if sheets.get(outline.sheet) is Some(rooms) && rooms.contains(outline.id) {
       return None
     }
-    plan.insert_valid_outline(outline)
+    insert_valid_outline(sheets, outline)
   }
-  Some(plan)
+  Some(index_sheets(sheets))
 }
 
 ///|
 /// Only call after validation at the input boundary. The CSV importer
 /// checks polygon simplicity while the original record IDs are available.
-fn Plan::insert_valid_outline(self : Plan, outline : Outline) -> Unit {
-  let rooms = self.sheets.get_or_init(outline.sheet, () => Map([]))
+fn insert_valid_outline(
+  sheets : Map[String, Map[String, Region]],
+  outline : Outline,
+) -> Unit {
+  let rooms = sheets.get_or_init(outline.sheet, () => Map([]))
   let (x, y) = outline.vertices[0]
   let mut left = x
   let mut right = x
@@ -154,22 +157,21 @@ pub fn Plan::check(
   if !in_range(point) || claim.trim().is_empty() || sheet.trim().is_empty() {
     return InvalidInput
   }
-  guard self.sheets.get(sheet) is Some(rooms) else { return Outside }
+  guard self.indexes.get(sheet) is Some(tree) else { return Outside }
   let hits : Array[String] = []
   let mut on_edge = false
-  for id, region in rooms {
-    if !inside_box(region.low, region.high, point) {
-      continue
-    }
-    match locate(region.vertices, point) {
-      Out => ()
-      In => hits.push(id)
-      Edge => {
-        on_edge = true
-        hits.push(id)
+  tree.visit(point, (id, region) => {
+    if inside_box(region.low, region.high, point) {
+      match locate(region.vertices, point) {
+        Out => ()
+        In => hits.push(id)
+        Edge => {
+          on_edge = true
+          hits.push(id)
+        }
       }
     }
-  }
+  })
   hits.sort()
   if on_edge {
     return Boundary(hits)

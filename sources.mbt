@@ -51,10 +51,11 @@ fn load_csv_audit(
   let outlines = parse_room_rows(rows)
   // parse_room_rows already checks rectangle extents, vertex sequence,
   // simple rings and uniqueness. Avoid repeating the quadratic ring scan.
-  let plan : Plan = { sheets: Map([]), }
+  let sheets : Map[String, Map[String, Region]] = Map([])
   for outline in outlines {
-    plan.insert_valid_outline(outline)
+    insert_valid_outline(sheets, outline)
   }
+  let plan = index_sheets(sheets)
   let room_index : Map[(String, String), Array[Int32]] = Map([])
   for i in 1..<rows.length() {
     let row = rows[i]
