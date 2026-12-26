@@ -8,6 +8,27 @@ LayerCheck is an offline MoonBit library for checking whether a room label actua
 
 在[双层样例](examples/README.md)中，一层 001 和 002 的文字插入点对调了。按楼层和房号查询时，五条记录都能找到对应房间。把文字坐标也算进去，只有二层的 L4 可以直接通过。L1 与 L2 疑似互换，L3 恰好落在共墙上，L5 位于轮廓外。
 
+## 只用 MoonBit 复现一次互换
+
+安装 [MoonBit](https://www.moonbitlang.com/download/) 后，从源码运行[最小示例](examples/demo/main.mbt)。这个示例单独导入库，调用 `@layercheck.audit_csv_with_sources` 定位记录，再用修正后的标注复查。
+
+```sh
+git clone https://github.com/tx-zai/layercheck.git
+cd layercheck
+moon run examples/demo
+```
+
+```text
+labels #2: A claims 001, inside 002
+labels #3: B claims 002, inside 001
+possible swaps: 1
+review before / after: 2 / 0
+```
+
+第 2、3 条记录的插入点互换。修正坐标后，两条都通过。另有[三组修正前后对照](examples/README.md)、[算法与验证结果](docs/verification.md)和[更新记录](CHANGELOG.md)。
+
+在其他 MoonBit 模块中使用时，可先用 `moon view tx-zai/layercheck` 确认注册表中的可用版本，再运行 `moon add tx-zai/layercheck`。在调用包的 `moon.pkg` 中加入[示例中的导入声明](examples/demo/moon.pkg)。直接运行上面的源码示例无需安装已发布的包。
+
 ## 打开离线核对页
 
 从 [Actions](https://github.com/tx-zai/layercheck/actions/workflows/verify.yml) 选择成功的运行，下载并解压 `LayerCheck` 构建产物，再用现代浏览器打开 `LayerCheck.html`。也可以在本机从源码生成它。
@@ -72,15 +93,20 @@ node tools/check.mjs examples/vertices.csv examples/labels.csv
 ```sh
 moon fmt --check
 moon check --deny-warn
+moon doc
 moon test --target wasm-gc --deny-warn
 moon test --target wasm --deny-warn
 moon test --target js --deny-warn
+moon run examples/demo
+moon coverage analyze
 moon build --target js --release
 node tools/viewer.mjs
 node --test tools/check.test.mjs tools/viewer.test.mjs
 ```
 
 [网格验证](lattice_test.mbt)分别用两个矩形的并集和三角形的不等式独立计算 783 个位置的期望结果。集成测试检查退出码、样例报告和离线页面内嵌的计算模块。
+
+在 Git 工作区可用 Python 3.10 以上运行 `python tools/verify-package.py`。它将 Mooncakes 归档逐项与受版本管理的文件核对，并在独立目录中解压、运行示例、重建离线页面及复测。此步骤不上传文件。CI 同时保留离线页面和验证过的源码包。
 
 ## Provenance
 

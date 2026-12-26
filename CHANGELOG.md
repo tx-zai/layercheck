@@ -1,0 +1,16 @@
+# 更新记录
+
+## 0.0.1 开发记录
+
+### 2026-12-26
+
+- 新增 [MoonBit 最小示例](examples/demo/main.mbt) 和三组可单独回放的[修正前后样例](examples/README.md)，覆盖互换、共墙和跨楼层凹角。
+- 消除 CSV 轮廓导入后的第二次自交扫描，保留原始记录诊断和内存接口校验。
+- 将多后端回归、公开接口检查、构建、离线页打包及归档解压复测接入 [CI](https://github.com/tx-zai/layercheck/actions/workflows/verify.yml)。
+- 补充[算法说明与几何对照](docs/verification.md)，记录边界条件、外部工具及验证结果。
+
+### 早期实现
+
+- [CSV 原始记录回查](https://github.com/tx-zai/layercheck/commit/301f0a7273583badaefd59487cec826ed501df4f)加入标注和顶点来源索引。
+- [离线页面](https://github.com/tx-zai/layercheck/commit/c49cc3a)与[命令行](https://github.com/tx-zai/layercheck/commit/a3866ab)共用 MoonBit 引擎。
+- [初始几何实现](https://github.com/tx-zai/layercheck/commit/8465e6d)支持按楼层匹配房号，并区分边界、重叠和错位。
