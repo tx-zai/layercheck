@@ -41,6 +41,8 @@ jobs:
           moon build --target js --release
           node tools/viewer.mjs
           node --test tools/check.test.mjs tools/viewer.test.mjs
+      - name: Run reproducible grid checks up to ten thousand rooms
+        run: node tools/benchmark.mjs
       - name: Verify Mooncakes contents and rebuild from the archive
         run: python3 tools/verify-package.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

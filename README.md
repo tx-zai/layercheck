@@ -4,6 +4,8 @@ LayerCheck is an offline MoonBit library for checking whether a room label actua
 
 [![Verify LayerCheck](https://github.com/tx-zai/layercheck/actions/workflows/verify.yml/badge.svg)](https://github.com/tx-zai/layercheck/actions/workflows/verify.yml)
 
+[Mooncakes 模块](https://mooncakes.io/docs/tx-zai/layercheck) · [三组对照样例](examples/README.md) · [公开轮廓验证与性能数据](docs/verification.md#公开室内轮廓验证)
+
 ## 先看一个能复现的错误
 
 在[双层样例](examples/README.md)中，一层 001 和 002 的文字插入点对调了。按楼层和房号查询时，五条记录都能找到对应房间。把文字坐标也算进去，只有二层的 L4 可以直接通过。L1 与 L2 疑似互换，L3 恰好落在共墙上，L5 位于轮廓外。
@@ -40,7 +42,14 @@ moon build --target js --release
 node tools/viewer.mjs
 ```
 
-打开 `_build/LayerCheck.html` 即可看到示例。点选 L4 切换到二层，勾选“只看待复查”查看其余四条。要检查自己的文件，选择轮廓和标注两份 CSV，再点“开始核对”。页面在本地读取文件，可导出 JSON 诊断。原文件保持不变。
+打开 `_build/LayerCheck.html` 即可看到示例。点选 L4 切换到二层，勾选“只看待复查”查看其余四条。页面在本地读取文件，保留原文件。
+
+### 核对修正前后的两版标注
+
+1. 在内置示例菜单选“共墙边界”，点“载入示例”。修正前标注 A 位于共墙，候选为 001 和 002。点“修正后”，同一条记录只命中 001，待复查数从 1 降至 0。
+2. 使用自己的文件时，选择一份轮廓和一份或多份标注 CSV，再点“开始核对”。每版独立核对，名称相同的文件也按序号区分。如果轮廓也改了，请使用下方命令行成对输入。
+3. 搜索楼层、标注 ID 或房号。明细每页 60 条。点图上的插入点或明细，选择“聚焦选中”可查看命中的局部房间。橙色虚线表示声明的房间未命中。“显示全层”恢复视野。
+4. “当前 JSON”保留当前版本完整结果。“复查清单 CSV”汇总所有版本，包括失败项、待复查标注、缺标房间、互换对象和来源记录号。搜索和筛选不改变导出范围。大批量处理建议使用命令行，避免在浏览器同时保留多份报告和大量图形。
 
 ## 按 CSV 原始记录号回查
 
@@ -79,6 +88,17 @@ node tools/check.mjs examples/vertices.csv examples/labels.csv
 
 `status` 描述位置关系，取值为 `matched`、`misplaced`、`outside`、`boundary` 或 `overlap`。边界优先，所有接触或包含该点的房间都保留在 `candidates` 中。即使位置正确，重复声明同一房号也要复查，单条标注最多计数一次。缺标仅指无人声明该房号。互换只提示两条方向相反且两端没有竞争的内部标注，永远不会自动改图。
 
+### 多组文件与复查清单
+
+```sh
+node tools/check.mjs --batch examples/swap/rooms.csv examples/swap/before.csv examples/swap/rooms.csv examples/swap/after.csv
+node tools/check.mjs --batch --csv examples/wall/rooms.csv examples/wall/before.csv examples/notch/rooms.csv examples/notch/after.csv > review.csv
+```
+
+`--batch` 后按“轮廓、标注”成对传入路径。JSON 的 `jobs` 按输入顺序列出每组文件名与报告，`totals` 仅汇总成功核对的记录，`failed` 单独统计失败组数。同一标注在两版中分别计数，不能据此推断不同版本中哪些具体错误已修正。退出码按 2、1、0 的优先级返回，某组输入失败不影响其他组。单组未加 `--batch` 时沿用原有 JSON 和出错行为。
+
+`--csv` 可单用或与 `--batch` 组合。清单使用带 BOM 的 UTF-8。候选及其轮廓记录按相同顺序列为 JSON 数组，汇总行也保留零问题版本。文本以公式符号开头时会添加单引号。建议将编号列按文本导入，避免前导零丢失。无损交换请用 JSON。
+
 ## MoonBit 接口与限制
 
 使用 `audit_csv_with_sources` 获取带记录索引的核对结果。`result.report` 提供原报告，`result.label_record(sheet, id)` 返回标注记录号，未找到时返回 `None`，`result.room_records(sheet, room)` 返回轮廓记录号数组，未找到时返回空数组。直接使用内存坐标的 `Plan::audit` 不生成 CSV 编号。
@@ -107,6 +127,8 @@ node --test tools/check.test.mjs tools/viewer.test.mjs
 [网格验证](lattice_test.mbt)分别用两个矩形的并集和三角形的不等式独立计算 783 个位置的期望结果。集成测试检查退出码、样例报告和离线页面内嵌的计算模块。
 
 在 Git 工作区可用 Python 3.10 以上运行 `python tools/verify-package.py`。它将 Mooncakes 归档逐项与受版本管理的文件核对，并在独立目录中解压、运行示例、重建离线页面及复测。此步骤不上传文件。CI 同时保留离线页面和验证过的源码包。
+
+更多验证见[包围盒树与公开几何对照](docs/verification.md)。可用 `node tools/benchmark.mjs` 本地复测 100、2,500 和 10,000 个房间的单层网格，结果不作为速度承诺。
 
 ## Provenance
 
