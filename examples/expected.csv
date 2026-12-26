@@ -1,0 +1,6 @@
+label_id,status,candidates
+L1,misplaced,002
+L2,misplaced,001
+L3,boundary,001|002
+L4,matched,001
+L5,outside,

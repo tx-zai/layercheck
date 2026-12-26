@@ -1,0 +1,32 @@
+// Generated file, DON'T EDIT IT
+package "tx-zai/layercheck"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn check(Array[Outline], String, String, (Int32, Int32)) -> Finding
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Finding {
+  Matched
+  Misplaced(String)
+  Outside
+  Boundary(Array[String])
+  Overlap(Array[String])
+  InvalidInput
+}
+
+pub(all) struct Outline {
+  sheet : String
+  id : String
+  vertices : Array[(Int32, Int32)]
+}
+
+// Type aliases
+
+// Traits
