@@ -9,6 +9,8 @@ import {
 // Values
 pub fn audit_csv(String, String) -> Report raise InputError
 
+pub fn audit_json(String, String) -> String
+
 pub fn check(Array[Outline], String, String, (Int32, Int32)) -> Finding
 
 pub fn parse_csv(String) -> Array[Array[String]] raise InputError

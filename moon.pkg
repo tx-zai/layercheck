@@ -1,1 +1,3 @@
-// The feasibility prototype needs only the MoonBit standard library.
+import {
+  "moonbitlang/core/json",
+}
