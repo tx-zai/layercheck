@@ -47,8 +47,7 @@ fn locate(ring : Array[(Int32, Int32)], point : (Int32, Int32)) -> Relation {
   for curr in ring {
     let (ax, ay) = prev
     let (bx, by) = curr
-    let cross = (bx - ax).to_int64() * (y - ay).to_int64() -
-      (by - ay).to_int64() * (x - ax).to_int64()
+    let cross = orient(prev, curr, point)
     if cross == 0L && between(x, ax, bx) && between(y, ay, by) {
       return Edge
     }
@@ -84,17 +83,10 @@ pub fn check(
     if region.sheet != sheet {
       continue
     }
-    if region.id == "" ||
-      seen.contains(region.id) ||
-      region.vertices.length() < 3 {
+    if region.id == "" || seen.contains(region.id) || !simple(region.vertices) {
       return InvalidInput
     }
     seen[region.id] = true
-    for v in region.vertices {
-      if !in_range(v) {
-        return InvalidInput
-      }
-    }
     match locate(region.vertices, point) {
       Out => ()
       In => hits.push(region.id)
