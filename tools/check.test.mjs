@@ -7,6 +7,34 @@ import test from 'node:test';
 
 const run = (...args) => spawnSync(process.execPath, ['tools/check.mjs', ...args], {encoding:'utf8'});
 
+for (const [folder,expected] of [
+  ['swap',['misplaced','misplaced']],
+  ['wall',['boundary','matched']],
+  ['notch',['matched','outside']]
+]) {
+  test(folder+' reproduces the reported defect and passes after correction', () => {
+    const root = 'examples/'+folder+'/';
+    const evaluate = (name,code) => {
+      const result = run(root+'rooms.csv',root+name+'.csv');
+      assert.equal(result.status,code,result.stderr);
+      const report = JSON.parse(result.stdout);
+      assert.deepEqual(report.decisions.map(d=>d.source_record),[2,3]);
+      assert.deepEqual(report.unclaimed,[]);
+      return report;
+    };
+    const before=evaluate('before',1);
+    assert.deepEqual(before.decisions.map(d=>d.status),expected);
+    assert.equal(before.review_count,folder==='swap'?2:1);
+    assert.equal(before.possible_swaps.length,folder==='swap'?1:0);
+    if (folder==='wall') assert.deepEqual(before.decisions[0].candidates,['001','002']);
+    if (folder==='notch') assert.deepEqual(before.decisions.map(d=>d.sheet),['F1','F2']);
+    const after=evaluate('after',0);
+    assert.equal(after.review_count,0);
+    assert.deepEqual(after.possible_swaps,[]);
+    assert.deepEqual(after.decisions.map(d=>d.status),['matched','matched']);
+  });
+}
+
 test('both room formats agree with the manual five-row fixture', () => {
   const golden = readFileSync('examples/expected.csv','utf8').trimEnd().split(/\r?\n/).slice(1);
   for (const input of ['rooms','vertices']) {
