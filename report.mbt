@@ -23,16 +23,25 @@ fn Decision::to_json(self : Decision) -> Json {
 
 ///|
 /// A stable, non-throwing wire format for JavaScript callers.
-pub fn audit_json(rooms : String, labels : String) -> String {
+pub fn audit_json(
+  rooms : String,
+  labels : String,
+  include_outlines~ : Bool = false,
+) -> String {
   let json : Json = try {
-    let report = audit_csv(rooms, labels)
-    {
+    let outlines = read_rooms(rooms)
+    let report = audit_outlines(outlines, labels)
+    let fields : Map[String, Json] = {
       "ok": true,
       "review_count": Json(report.review_count()),
       "unclaimed": Json(report.unclaimed),
       "possible_swaps": Json(report.possible_swaps()),
       "decisions": Json(report.decisions.map(d => d.to_json())),
     }
+    if include_outlines {
+      fields["outlines"] = Json(outlines)
+    }
+    Json::object(fields)
   } catch {
     BadInput(message) => { "ok": false, "error": Json(message) }
   }

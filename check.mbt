@@ -1,5 +1,6 @@
 ///|
 /// A simple, hole-free outline. Coordinates are local integer millimetres.
+#derive(ToJson)
 pub(all) struct Outline {
   sheet : String
   id : String

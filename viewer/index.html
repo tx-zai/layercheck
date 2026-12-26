@@ -1,0 +1,79 @@
+<!doctype html>
+<!--LICENSE-->
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline'; connect-src 'none'">
+<title>LayerCheck · 房间标注核对</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#152d39;--muted:#536c74;--teal:#08766c;--line:#d3e0df}
+body{margin:0;background:#f2f6f5;color:var(--ink);font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+header,main{width:min(1150px,94%);margin:auto}
+header,.bar,.row,#floors,.legend{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+header{padding:22px 0 16px}
+h1{font-size:24px;line-height:1.3;margin:0;letter-spacing:-.8px}
+h2{font-size:17px;margin:0}
+.sub,small{color:var(--muted)}
+.logo{border:3px solid var(--teal);width:25px;height:25px;position:relative}
+.logo:before{content:"";position:absolute;inset:5px -6px -6px 5px;background:#fff;border:3px solid var(--teal)}
+.spacer{flex:1}
+button,label.file{font:inherit;cursor:pointer;border:1px solid #bccfcd;background:white;border-radius:7px;padding:6px 12px;color:inherit;max-width:100%;overflow-wrap:anywhere}
+button:hover,label.file:hover,label:focus-within{border-color:#08766c;background:#e7f4f0}
+button[aria-pressed=true],#run{background:var(--teal);color:white;border-color:var(--teal)}
+button:disabled{opacity:.45;cursor:default}
+.bar,section{background:#fff;border:1px solid var(--line);border-radius:12px}
+.bar{padding:13px 16px}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+#stats{display:flex;align-items:center;flex-wrap:wrap;gap:8px 28px;padding:16px 2px}
+#stats b{font-size:25px;font-variant-numeric:tabular-nums;margin-left:10px}
+#stats span:nth-child(2) b{color:#b44820}
+#source{margin-left:auto;color:var(--muted)}
+.grid{display:grid;grid-template-columns:1.3fr 1fr;gap:16px}
+section{padding:17px;min-width:0}
+svg{width:100%;background-color:#f4f9f8;background-image:radial-gradient(#ccdeda 1px,transparent 1px);background-size:16px 16px;border-radius:8px;margin-top:14px;display:block}
+.legend{margin:12px 0 0;font-size:13px;gap:18px}
+.legend span:before{content:"";display:inline-block;margin-right:5px;width:9px;height:9px;background:var(--color);border-radius:50%}
+#list{max-height:380px;overflow:auto;margin-top:10px}
+#list button{display:grid;grid-template-columns:minmax(75px,1fr) 1.55fr auto;width:100%;gap:6px;text-align:left;align-items:center;border:0;border-radius:0;border-bottom:1px solid var(--line);padding:13px 8px}
+#list button.selected{background:#eaf6f4;box-shadow:inset 3px 0 var(--teal)}
+#list strong,#list small{display:block}
+.tag{font-size:13px;border:1px solid;border-radius:6px;padding:1px 7px;white-space:nowrap}
+#info,#error{padding:10px 14px;overflow-wrap:anywhere;border-radius:8px;background:#fff3df;color:#74470d;margin-bottom:16px}
+#error{margin:10px 0;background:#fff0eb;color:#9b3715}
+details{margin:18px 0;color:var(--muted);overflow-wrap:anywhere}
+summary{cursor:pointer}
+code{color:var(--teal)}
+@media(max-width:850px){.grid{grid-template-columns:1fr}#source{margin-left:0}#stats{gap:12px}header .sub{display:none}section{padding:12px}}
+</style>
+<header><span class="logo"></span><h1>LayerCheck</h1><span class="sub">房间标注核对</span><span class="spacer"></span><small>本地运行 · 数据留在本机</small></header>
+<main>
+<div class="bar">
+<label class="file"><input id="rooms" type="file" accept=".csv">① <span>选择房间轮廓</span></label>
+<label class="file"><input id="labels" type="file" accept=".csv">② <span>选择文字标注</span></label>
+<button id="run">开始核对</button><span class="spacer"></span>
+<button id="demo">载入示例</button><button id="save" disabled>导出 JSON</button>
+</div>
+<div id="error" role="alert" hidden></div>
+<div id="stats" aria-live="polite"></div>
+<div id="info" hidden></div>
+<div class="grid">
+<section><div class="row"><h2>平面定位</h2><span class="spacer"></span><div id="floors"></div></div>
+<svg viewBox="0 0 620 330" id="plan" role="img" aria-label="按楼层绘制的房间轮廓和文字插入点"></svg>
+<div class="legend"><span style="--color:#08766c">相符</span><span style="--color:#c04d23">错位</span><span style="--color:#a16a03">边界或重叠</span><span style="--color:#76509d">外部</span></div>
+</section>
+<section><div class="row"><h2>标注明细</h2><span class="spacer"></span><label><input id="issues" type="checkbox"> 只看待复查</label></div>
+<div id="list">正在载入本地示例…</div></section>
+</div>
+<details><summary>输入格式与判定规则</summary>
+<p>文件使用 UTF-8 编码，首行字段名和顺序如下。单位为毫米，坐标必须是绝对值不超过 10 亿的整数。请将房号列作为文本保留前导零。</p>
+<p>矩形轮廓 <code>sheet,room,x1_mm,y1_mm,x2_mm,y2_mm</code><br>
+或单环多边形 <code>sheet,room,vertex,x_mm,y_mm</code>，顶点编号从 1 连续递增。<br>
+文字标注 <code>label_id,sheet,claimed_room,x_mm,y_mm</code></p>
+<p>汇总和明细涵盖全部楼层。选择明细可定位到对应楼层。几何结果根据文字插入点判定。错位提示不会改动文件。重复声明、房号不存在都需要复查。缺标指没有任何文字声明该房号。点落在共墙、重叠区域时保留全部候选。图形仅做定位，房号在轮廓包围盒的上部显示。</p>
+</details>
+</main>
+<script type="module">
+/*CONTROLLER*/
+</script>
+</html>

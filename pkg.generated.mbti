@@ -9,7 +9,7 @@ import {
 // Values
 pub fn audit_csv(String, String) -> Report raise InputError
 
-pub fn audit_json(String, String) -> String
+pub fn audit_json(String, String, include_outlines? : Bool) -> String
 
 pub fn check(Array[Outline], String, String, (Int32, Int32)) -> Finding
 
@@ -53,6 +53,7 @@ pub(all) struct Label {
   point : (Int32, Int32)
 }
 
+#derive(@json.ToJson)
 pub(all) struct Outline {
   sheet : String
   id : String

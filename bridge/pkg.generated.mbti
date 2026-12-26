@@ -2,6 +2,8 @@
 package "tx-zai/layercheck/bridge"
 
 // Values
+pub fn preview(String, String) -> String
+
 pub fn run(String, String) -> String
 
 // Errors

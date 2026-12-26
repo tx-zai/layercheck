@@ -125,7 +125,15 @@ pub fn read_labels(text : String) -> Array[Label] raise InputError {
 
 ///|
 pub fn audit_csv(rooms : String, labels : String) -> Report raise InputError {
-  guard prepare(read_rooms(rooms)) is Some(plan) else {
+  audit_outlines(read_rooms(rooms), labels)
+}
+
+///|
+fn audit_outlines(
+  outlines : Array[Outline],
+  labels : String,
+) -> Report raise InputError {
+  guard prepare(outlines) is Some(plan) else {
     raise BadInput("rooms: invalid geometry")
   }
   plan.audit(read_labels(labels))
