@@ -64,35 +64,94 @@ fn locate(ring : Array[(Int32, Int32)], point : (Int32, Int32)) -> Relation {
 }
 
 ///|
-/// Find the rooms that actually contain a label on its own sheet.
-///  Supply simple polygons only. Duplicate room identifiers on a sheet
-///  are an input error, never a reason to choose the first matching row.
+/// One-off check. Use prepare once for larger batches.
 pub fn check(
   outlines : Array[Outline],
   sheet : String,
   claim : String,
   point : (Int32, Int32),
 ) -> Finding {
-  if !in_range(point) || claim == "" || sheet == "" {
+  match prepare(outlines) {
+    Some(plan) => plan.check(sheet, claim, point)
+    None => InvalidInput
+  }
+}
+
+///|
+priv struct Region {
+  low : (Int32, Int32)
+  high : (Int32, Int32)
+  vertices : Array[(Int32, Int32)]
+}
+
+///|
+/// A snapshot of validated outlines indexed by sheet and room.
+struct Plan {
+  sheets : Map[String, Map[String, Region]]
+}
+
+///|
+pub fn prepare(outlines : Array[Outline]) -> Plan? {
+  let sheets : Map[String, Map[String, Region]] = Map([])
+  for outline in outlines {
+    let rooms = sheets.get_or_init(outline.sheet, () => Map([]))
+    if outline.sheet.trim().is_empty() ||
+      outline.id.trim().is_empty() ||
+      rooms.contains(outline.id) ||
+      !simple(outline.vertices) {
+      return None
+    }
+    let (x, y) = outline.vertices[0]
+    let mut left = x
+    let mut right = x
+    let mut bottom = y
+    let mut top = y
+    for p in outline.vertices {
+      if p.0 < left {
+        left = p.0
+      }
+      if p.0 > right {
+        right = p.0
+      }
+      if p.1 < bottom {
+        bottom = p.1
+      }
+      if p.1 > top {
+        top = p.1
+      }
+    }
+    rooms[outline.id] = {
+      low: (left, bottom),
+      high: (right, top),
+      vertices: outline.vertices.copy(),
+    }
+  }
+  Some({ sheets, })
+}
+
+///|
+pub fn Plan::check(
+  self : Plan,
+  sheet : String,
+  claim : String,
+  point : (Int32, Int32),
+) -> Finding {
+  if !in_range(point) || claim.trim().is_empty() || sheet.trim().is_empty() {
     return InvalidInput
   }
-  let seen : Map[String, Bool] = Map([])
+  guard self.sheets.get(sheet) is Some(rooms) else { return Outside }
   let hits : Array[String] = []
   let mut on_edge = false
-  for region in outlines {
-    if region.sheet != sheet {
+  for id, region in rooms {
+    if !inside_box(region.low, region.high, point) {
       continue
     }
-    if region.id == "" || seen.contains(region.id) || !simple(region.vertices) {
-      return InvalidInput
-    }
-    seen[region.id] = true
     match locate(region.vertices, point) {
       Out => ()
-      In => hits.push(region.id)
+      In => hits.push(id)
       Edge => {
         on_edge = true
-        hits.push(region.id)
+        hits.push(id)
       }
     }
   }
