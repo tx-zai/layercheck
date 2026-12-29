@@ -1,10 +1,16 @@
 # LayerCheck
 
-LayerCheck is an offline MoonBit library for checking whether a room label actually falls in the room it names. See the [two-floor example](examples/README.md) for the input convention and expected decisions.
+LayerCheck checks whether each floor-plan label falls inside the room it names. The MoonBit engine accepts CSV pairs and a [documented text DXF subset](docs/dxf.md). The offline viewer and CLI export illustrated, printable reports.
 
 [![Verify LayerCheck](https://github.com/tx-zai/layercheck/actions/workflows/verify.yml/badge.svg)](https://github.com/tx-zai/layercheck/actions/workflows/verify.yml)
 
 [Mooncakes 模块](https://mooncakes.io/docs/tx-zai/layercheck) · [三组对照样例](examples/README.md) · [公开轮廓验证与性能数据](docs/verification.md#公开室内轮廓验证)
+
+## 0.2.0 快速体验
+
+本版可直接核对 [DXF 图纸](docs/dxf.md)，也保留双表 CSV 工作流。解压演示包后双击 `LayerCheck.html`，初始示例为两份不同修订的 DXF。点“修正前”中的 3A，再切换“修正后”。第一版有 4 条待复查标注、1 间缺标房间和 1 对疑似互换，第二版三项均为 0。见[两份原图](examples/dxf)和[验收演示步骤](docs/walkthrough.md)。
+
+`moon.mod` 中的版本适用于当前源码。要使用某个版本的功能，请确认下载的源代码、构建产物或注册表版本一致。
 
 ## 先看一个能复现的错误
 
@@ -42,7 +48,13 @@ moon build --target js --release
 node tools/viewer.mjs
 ```
 
-打开 `_build/LayerCheck.html` 即可看到示例。点选 L4 切换到二层，勾选“只看待复查”查看其余四条。页面在本地读取文件，保留原文件。
+打开 `_build/LayerCheck.html` 即可看到 DXF 示例。切到“两层平面图”并点“载入示例”可以回到原有的 CSV 演示。点选 L4 切换到二层，勾选“只看待复查”查看其余四条。页面只读取本地文件。
+
+### 导入 DXF 与输出报告
+
+选择“DXF 图纸”，可选一份或多份文件。展开设置，确认轮廓、基准房号、待核对文字的图层和图纸单位。基准房号可用独立参考文字或轮廓层后缀提供。图层、单位、文字对齐和限制见[导入说明](docs/dxf.md)。不支持的目标实体会报错，该文件不会产生局部通过的结论。
+
+“保存报告 HTML”导出独立无脚本文件。“打印 / 存为 PDF”按版本分页，包含全楼层图、复查原因、缺标、来源与失败说明。选择 A4 纵向，关闭浏览器自带页眉页脚。图中颜色和虚线辅助定位，详细结论以表格为准。密集点或同一坐标的点可能遮挡。筛选、翻页与聚焦均不改变完整报告。报告含房号和位置，分享前请检查内容。
 
 ### 核对修正前后的两版标注
 
@@ -73,6 +85,20 @@ node tools/viewer.mjs
 
 ## 命令行
 
+在终端运行以下命令。建议使用 UTF-8 环境，Windows 重定向建议使用 PowerShell 7.4 以上或 cmd。命令不会自动创建输出目录。
+
+```sh
+moon build --target js --release
+node tools/check.mjs --dxf examples/dxf/after.dxf
+node tools/check.mjs --dxf --batch --html examples/dxf/before.dxf examples/dxf/after.dxf > review.html
+node tools/check.mjs --dxf --batch --csv examples/dxf/before.dxf examples/dxf/after.dxf > review.csv
+node tools/check.mjs --html examples/vertices.csv examples/labels.csv > csv-review.html
+```
+
+第二行应以 0 退出，后三行因包含待复查数据而以 1 退出。每次选择 HTML、CSV 或默认 JSON 中的一种。批量 DXF 每份文件独立核对，批量 CSV 按轮廓与标注两两配对。失败文件不会阻断其余版本，批量有任何错误时返回 2。
+
+### 核对一对 CSV
+
 ```sh
 moon build --target js --release
 node tools/check.mjs examples/vertices.csv examples/labels.csv
@@ -100,6 +126,8 @@ node tools/check.mjs --batch --csv examples/wall/rooms.csv examples/wall/before.
 `--csv` 可单用或与 `--batch` 组合。清单使用带 BOM 的 UTF-8。候选及其轮廓记录按相同顺序列为 JSON 数组，汇总行也保留零问题版本。文本以公式符号开头时会添加单引号。建议将编号列按文本导入，避免前导零丢失。无损交换请用 JSON。
 
 ## MoonBit 接口与限制
+
+单份图纸用 `audit_dxf(text)` 获取 `Report`，或用 `audit_dxf_json(text, include_outlines=true)` 获取带轮廓的 JSON。图层和单位可通过可选参数配置。详见 [DXF API](docs/dxf.md)。
 
 使用 `audit_csv_with_sources` 获取带记录索引的核对结果。`result.report` 提供原报告，`result.label_record(sheet, id)` 返回标注记录号，未找到时返回 `None`，`result.room_records(sheet, room)` 返回轮廓记录号数组，未找到时返回空数组。直接使用内存坐标的 `Plan::audit` 不生成 CSV 编号。
 

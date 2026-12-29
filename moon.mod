@@ -1,6 +1,6 @@
 name = "tx-zai/layercheck"
 
-version = "0.1.0"
+version = "0.2.0"
 
 readme = "README.md"
 
@@ -10,4 +10,4 @@ license = "MIT"
 
 keywords = [ "spatial", "annotation", "quality-control" ]
 
-description = "Check floor plan labels against same-sheet room polygons, trace CSV records and flag ambiguous placements and swaps."
+description = "Audit floor plan labels against room polygons in CSV or text DXF, trace source records and export illustrated review reports."
