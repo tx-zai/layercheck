@@ -2,6 +2,8 @@
 package "tx-zai/layercheck/bridge"
 
 // Values
+pub fn dxf(String, String, String, String, String, Bool) -> String
+
 pub fn preview(String, String) -> String
 
 pub fn run(String, String) -> String

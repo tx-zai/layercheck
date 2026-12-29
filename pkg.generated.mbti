@@ -11,6 +11,10 @@ pub fn audit_csv(String, String) -> Report raise InputError
 
 pub fn audit_csv_with_sources(String, String) -> CsvAudit raise InputError
 
+pub fn audit_dxf(String, layers? : (String, String, String), unit? : String) -> Report raise InputError
+
+pub fn audit_dxf_json(String, layers? : (String, String, String), unit? : String, include_outlines? : Bool) -> String
+
 pub fn audit_json(String, String, include_outlines? : Bool) -> String
 
 pub fn check(Array[Outline], String, String, (Int32, Int32)) -> Finding

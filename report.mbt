@@ -31,30 +31,15 @@ pub fn audit_json(
 ) -> String {
   let json : Json = try {
     let (audit, outlines) = load_csv_audit(rooms, labels)
-    let report = audit.report
-    let decisions = report.decisions.map(d => {
-      d.to_json(audit.labels[(d.label.sheet, d.label.id)])
-    })
-    let room_sources : Array[Json] = []
-    for key, rows in audit.rooms {
-      room_sources.push({
-        "sheet": Json(key.0),
-        "room": Json(key.1),
-        "source_records": Json(rows),
-      })
-    }
-    let fields : Map[String, Json] = {
-      "ok": true,
-      "review_count": Json(report.review_count()),
-      "unclaimed": Json(report.unclaimed),
-      "possible_swaps": Json(report.possible_swaps()),
-      "decisions": Json(decisions),
-      "room_sources": Json(room_sources),
-    }
-    if include_outlines {
-      fields["outlines"] = Json(outlines)
-    }
-    Json::object(fields)
+    Json::object(
+      report_fields(
+        audit.report,
+        outlines,
+        audit.labels,
+        audit.rooms,
+        include_outlines,
+      ),
+    )
   } catch {
     BadInput(message) => { "ok": false, "error": Json(message) }
   }
@@ -65,4 +50,37 @@ pub fn audit_json(
 test "invalid input produces one JSON error with no partial results" {
   let json = @json.parse(audit_json("bad input", "bad input"))
   assert_true(json == { "ok": false, "error": "rooms: unexpected header" })
+}
+
+///|
+fn report_fields(
+  report : Report,
+  outlines : Array[Outline],
+  labels : Map[(String, String), Int32],
+  rooms : Map[(String, String), Array[Int32]],
+  include_outlines : Bool,
+) -> Map[String, Json] {
+  let decisions = report.decisions.map(d => {
+    d.to_json(labels[(d.label.sheet, d.label.id)])
+  })
+  let room_sources : Array[Json] = []
+  for key, rows in rooms {
+    room_sources.push({
+      "sheet": Json(key.0),
+      "room": Json(key.1),
+      "source_records": Json(rows),
+    })
+  }
+  let fields : Map[String, Json] = {
+    "ok": true,
+    "review_count": Json(report.review_count()),
+    "unclaimed": Json(report.unclaimed),
+    "possible_swaps": Json(report.possible_swaps()),
+    "decisions": Json(decisions),
+    "room_sources": Json(room_sources),
+  }
+  if include_outlines {
+    fields["outlines"] = Json(outlines)
+  }
+  fields
 }
