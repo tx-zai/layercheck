@@ -148,3 +148,82 @@ test('bad data and missing files fail without a partial report', () => {
     assert.ok(result.stderr);
   }
 });
+
+const dxfBefore='examples/dxf/before.dxf',dxfAfter='examples/dxf/after.dxf';
+test('real text DXF pair resolves source lines, duplicate floor numbers and a missing room',()=>{
+  const before=run('--dxf',dxfBefore);
+  assert.equal(before.status,1,before.stderr);
+  const r=JSON.parse(before.stdout);
+  assert.equal(r.review_count,4);
+  assert.equal(r.possible_swaps.length,1);
+  assert.deepEqual(r.unclaimed,[{sheet:'F1',room:'004'}]);
+  assert.deepEqual(r.decisions.map(d=>d.status),['misplaced','misplaced','boundary','outside','matched']);
+  assert.equal(r.dxf.ignored_entities,2);
+  assert.equal(r.dxf.drawing_unit,'mm');
+  assert.equal(r.outlines,undefined);
+  const lines=readFileSync(dxfBefore,'utf8').split(/\r?\n/);
+  for(const d of r.decisions) assert.match(lines[d.source_record],/^(M?TEXT)$/);
+  for(const room of r.room_sources) {
+    assert.equal(lines[room.source_records[0]],'LWPOLYLINE');
+    assert.equal(lines[r.dxf.reference_lines[room.source_records[0]]],'TEXT');
+  }
+  const after=run('--dxf',dxfAfter);
+  assert.equal(after.status,0,after.stderr);
+  assert.equal(JSON.parse(after.stdout).decisions.length,6);
+});
+
+test('DXF batch isolates unsupported inputs and preserves source units in CSV and JSON',()=>{
+  const args=['--batch','--dxf',dxfBefore,'examples/labels.csv',dxfAfter];
+  const mixed=run(...args);
+  assert.equal(mixed.status,2);
+  const {totals,jobs}=JSON.parse(mixed.stdout);
+  assert.deepEqual(totals,{files:3,failed:1,review_count:4,unclaimed:1,possible_swaps:1});
+  assert.deepEqual(jobs.map(j=>j.report.ok),[true,false,true]);
+  const csv=run('--csv',...args);
+  assert.equal(csv.stdout,reviewCSV(jobs));
+  assert.match(csv.stdout,/标注实体行号/);
+  assert.match(csv.stdout,/缺标"/);
+  assert.match(csv.stdout,/失败"/);
+  assert.equal(run('--dxf','--unit','m',dxfBefore).status,2);
+  assert.equal(run('--dxf','--html','--csv',dxfAfter).status,2);
+});
+
+test('custom DXF layers and explicit units work without editing project defaults',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'lc-layers-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const path=join(dir,'另存.dxf');
+  const src=readFileSync(dxfAfter,'utf8').replaceAll('ROOMS$','墙$')
+    .replaceAll('LABELS$','标注$').replaceAll('ROOM_IDS$','基准$')
+    .replace(/(\$INSUNITS\s+70\s+)4\b/,'$10');
+  writeFileSync(path,src);
+  const args=['--dxf','--layers','墙','基准','标注',path];
+  assert.match(run(...args).stderr,/missing units/);
+  const valid=run('--unit','mm',...args);
+  assert.equal(valid.status,0,valid.stderr);
+  assert.deepEqual(JSON.parse(valid.stdout).dxf.layers,['墙','基准','标注']);
+});
+
+test('print export has no scripts, includes all floors and distinguishes a failed version',()=>{
+  const out=run('--dxf','--batch','--html',dxfBefore,'examples/rooms.csv',dxfAfter);
+  assert.equal(out.status,2);
+  assert.equal(out.stdout.match(/<article>/g).length,3);
+  assert.equal(out.stdout.match(/<svg /g).length,4);
+  for(const text of ['缺标，无文字声明该房号','与 3A 疑似互换','文件核对失败','核对通过','DXF 实体起始行'])
+    assert.ok(out.stdout.includes(text),text);
+  assert.doesNotMatch(out.stdout,/<script|https?:\/\/(?!www.w3.org)/);
+  assert.match(out.stdout,/break-before:page/);
+});
+
+test('CSV and error text in HTML cannot introduce markup or active links',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'lc-escape-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const path=join(dir,'data.csv');
+  writeFileSync(path,'label_id,sheet,claimed_room,x_mm,y_mm\n</td><script>bad()</script>,F1,<img src=x>,4,5\n');
+  const out=run('--html','examples/rooms.csv',path);
+  assert.equal(out.status,1);
+  assert.doesNotMatch(out.stdout,/<script|<img|<iframe/);
+  assert.match(out.stdout,/&lt;script&gt;/);
+  assert.match(out.stdout,/&lt;img src=x&gt;/);
+  assert.match(out.stdout,/CSV 逻辑记录号/);
+  assert.equal(run('--html','missing.csv','bad.csv').stdout,'');
+});

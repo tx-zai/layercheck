@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { preview_json } from '../_build/js/release/build/bridge/bridge.js';
+import { preview_json, dxf_json } from '../_build/js/release/build/bridge/bridge.js';
 
 const page = readFileSync('_build/LayerCheck.html','utf8');
 const controller = page.split('<script type="module">')[1].split('</script>')[0];
@@ -47,8 +47,8 @@ function offlinePage() {
   const elements=Object.fromEntries([...page.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],element()]));
   const document={getElementById:id=>elements[id],createElement:element,createElementNS:element};
   const url={createObjectURL(blob){downloads.push(blob);return 'blob:test';},revokeObjectURL(){}};
-  const run=new Function('document','preview_json','URL','setTimeout',controller.slice(controller.indexOf('const demo =')));
-  run(document,preview_json,url,fn=>fn());
+  const run=new Function('document','preview_json','dxf_json','URL','setTimeout',controller.slice(controller.indexOf('const demo =')));
+  run(document,preview_json,dxf_json,url,fn=>fn());
   return {...elements,downloads};
 }
 
@@ -121,4 +121,71 @@ test('late upload cannot replace a newly selected example', async () => {
   assert.equal(ui.batch.children.length,2);
   assert.equal(ui.error.hidden,true);
   assert.equal(ui.stats.children[1].children[0].textContent,2);
+});
+
+test('DXF demo can trace CAD entity lines, restore full context and export every version',async()=>{
+  const ui=offlinePage();
+  ui.cases.selectedIndex=4;
+  ui.demo.onclick();
+  assert.equal(ui.dxfInput.hidden,false);
+  assert.equal(ui.stats.children[1].children[0].textContent,4);
+  assert.match(ui.trace.textContent,/标注行 #2433.*基准行 #2201/);
+  ui.table.value='rooms';
+  ui.record.valueAsNumber=2367;
+  ui.lookup.onsubmit({preventDefault(){}});
+  assert.match(ui.trace.textContent,/004.*基准行 #2399/);
+  ui.table.value='labels';
+  ui.lookup.onsubmit({preventDefault(){}});
+  assert.match(ui.trace.textContent,/找不到/);
+  ui.batch.children[1].onclick();
+  ui.search.value='nonexistent';ui.search.oninput();
+  assert.equal(ui.stats.children[1].children[0].textContent,0);
+  ui.html.onclick();
+  const html=await ui.downloads.at(-1).text();
+  assert.equal(html.match(/<article>/g).length,2);
+  assert.ok(html.includes('标注 #2433') && html.includes('标注 #2699') && html.includes('after.dxf'));
+  ui.save.onclick();
+  const r=JSON.parse(await ui.downloads.at(-1).text());
+  assert.equal(r.dxf.source_kind,'entity_line');
+  assert.equal(r.outlines,undefined);
+  ui.modeCSV.onclick();
+  assert.equal(ui.html.disabled,true);
+  assert.equal(ui.csvInputs.hidden,false);
+});
+
+test('uploaded DXF uses independent geometry per version, invalidates old reports on layer change', async()=>{
+  const ui=offlinePage();
+  ui.modeDXF.onclick();
+  ui.drawing.files=[file('bad.dxf','broken'),file('ok.dxf',readFileSync('examples/dxf/after.dxf','utf8'))];
+  await ui.run.onclick();
+  assert.equal(ui.batch.children.length,2);
+  assert.equal(ui.stats.children[0].children[0].textContent,6);
+  ui.batch.children[0].onclick();
+  assert.equal(ui.error.hidden,false);
+  assert.equal(ui.save.disabled,true);
+  assert.equal(ui.html.disabled,false);
+  ui.csv.onclick();
+  assert.match(await ui.downloads.at(-1).text(),/标注实体行号/);
+  ui.unit.value='m';
+  ui.unit.oninput();
+  assert.equal(ui.html.disabled,true);
+  assert.equal(ui.print.disabled,true);
+  await ui.run.onclick();
+  ui.batch.children[1].onclick();
+  assert.match(ui.error.textContent,/图纸单位/);
+});
+
+test('printing ignores the list page size and active search and includes every review row',async()=>{
+  const ui=offlinePage();
+  const many=Array.from({length:125},(_,i)=>'P'+i+',F1,001,5,6').join('\n');
+  ui.rooms.files=[file('r.csv',readFileSync('examples/swap/rooms.csv','utf8'))];
+  ui.labels.files=[file('l.csv','label_id,sheet,claimed_room,x_mm,y_mm\n'+many)];
+  await ui.run.onclick();
+  ui.search.value='P124';ui.search.oninput();
+  assert.equal(ui.list.children.length,1);
+  ui.html.onclick();
+  const text=await ui.downloads.at(-1).text();
+  assert.equal(text.match(/<tr>/g).length,127);
+  assert.match(text,/标注 #126/);
+  assert.match(text,/缺标，无文字/);
 });

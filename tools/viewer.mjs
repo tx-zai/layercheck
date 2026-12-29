@@ -16,6 +16,8 @@ const page = read('viewer/index.html')
   .replace('<!--NOTICES-->', () => notices)
   .replace('/*CONTROLLER*/', () => read('viewer/app.js'))
   .replace('/*REPORT*/', () => read('viewer/report.js').replace(/^export function /gm,'function '))
+  .replace('/*PRINT*/', () => read('viewer/print.js').replace(/^import .*;$/m,'').replace(/^export /gm,''))
+  .replace('/*DXF*/', () => JSON.stringify(['before','after'].map(f=>read('examples/dxf/'+f+'.dxf'))).replaceAll('<','\\u003c'))
   .replace('/*CASES*/', () => JSON.stringify(cases).replaceAll('<','\\u003c'))
   .replace('/*MODULE*/', () => 'data:text/javascript;base64,' + source)
   .replace('/*DEMO*/', () => JSON.stringify(demo).replaceAll('<','\\u003c'));

@@ -1,13 +1,54 @@
-import { preview_json } from '/*MODULE*/';
+import { preview_json, dxf_json } from '/*MODULE*/';
 const demo = /*DEMO*/;
 const cases = /*CASES*/;
+const drawings = /*DXF*/;
 /*REPORT*/
+/*PRINT*/
 const $ = name => document.getElementById(name);
 const statuses = {
   matched: ['相符','#08766c'], misplaced:['错位','#c04d23'],
   boundary:['边界','#996308'], overlap:['重叠','#996308'], outside:['外部','#76509d']
 };
-const inputs = [$('rooms'),$('labels')];
+const inputs = [$('rooms'),$('labels'),$('drawing')];
+const layerNames=['roomLayer','refLayer','labelLayer'];
+const defaults=['ROOMS','ROOM_IDS','LABELS'];
+let useDXF=false;
+function config() {
+  return [...layerNames.map((id,i)=>$(id).value.trim()||defaults[i]),$('unit').value||'auto'];
+}
+function layerHint(){
+  const [room,ref,label,unit]=config();
+  $('layerHint').textContent=[room,ref,label,unit==='auto'?'图纸单位':unit].join('  /  ');
+}
+function setMode(dxf) {
+  useDXF=dxf;
+  $('csvInputs').hidden=dxf;
+  $('dxfInput').hidden=$('dxfSettings').hidden=!dxf;
+  $('modeDXF').setAttribute('aria-pressed',dxf);
+  $('modeCSV').setAttribute('aria-pressed',!dxf);
+  const unit=dxf?'行号':'记录号';
+  $('traceTitle').textContent=dxf?'DXF 实体回查':'原始记录回查';
+  $('lookupLabel').textContent=dxf?'标注实体':'标注表';
+  $('lookupRoom').textContent=dxf?'轮廓实体':'轮廓表';
+  $('record').placeholder=unit;
+  $('record').min=dxf?'1':'2';
+  $('record').setAttribute('aria-label',dxf?'DXF 实体行号':'CSV 记录号');
+  $('lookupHint').textContent=dxf?'输入实体起始组码 0 所在的行号':'表头为第 1 条，数据从第 2 条开始';
+  layerHint();
+}
+function changeMode(dxf) {
+  if (useDXF===dxf) return;
+  clearJobs();
+  setMode(dxf);
+  $('list').textContent=dxf?'选择 DXF 图纸并检查图层设置。':'请选择轮廓和标注 CSV 文件。';
+}
+$('modeDXF').onclick=()=>changeMode(true);
+$('modeCSV').onclick=()=>changeMode(false);
+for (const el of [...layerNames,'unit']) $(el).oninput=()=>{
+  layerHint();
+  clearJobs();
+  $('list').textContent='设置已更新，请选好文件后重新核对。';
+};
 let report, sheet, selected, selectedRoom, generation = 0;
 const pageSize=60;
 let jobs=[], focused=false, page=0, matches=[];
@@ -25,7 +66,9 @@ function indexSources(data) {
 }
 function roomSource(floor,id) {
   const numbers = sourcesBySheet.get(floor)?.get(id);
-  return id + (numbers ? '（轮廓表 #' + numbers.join('、#') + '）' : '（无对应轮廓）');
+  if(!numbers) return id+'（无对应轮廓）';
+  const ref=report.dxf?.reference_lines[numbers[0]];
+  return id+'（'+(report.dxf?'轮廓行':'轮廓表')+' #'+numbers.join('、#')+(ref?'，基准行 #'+ref:'')+'）';
 }
 function trace(message,invalid=false) {
   $('trace').classList.toggle('invalid',invalid);
@@ -39,7 +82,7 @@ function selectLabel(d) {
   $('table').value='labels';
   $('record').value=d.source_record;
   const rooms = [...new Set([d.claimed_room,...d.candidates])];
-  trace('标注表 #'+d.source_record+' · '+sheet+' / '+d.label_id+' · 标注 '+d.claimed_room+
+  trace((report.dxf?'标注行 #':'标注表 #')+d.source_record+' · '+sheet+' / '+d.label_id+' · 标注 '+d.claimed_room+
     ' → '+(d.candidates.join(' / ') || '无候选')+'　'+rooms.map(id=>roomSource(sheet,id)).join('　'));
 }
 $('lookup').onsubmit=event=>{
@@ -49,7 +92,8 @@ $('lookup').onsubmit=event=>{
   const labels=$('table').value==='labels';
   const records=labels?labelRecords:roomRecords;
   if (!records.has(n)) {
-    trace(records.size ? '请输入 2 至 '+(records.size+1)+' 之间的整数记录号。' : '该表只有表头，没有数据记录。',true);
+    if (report.dxf) trace('找不到该实体，请核实标注或轮廓的起始行号。',true);
+    else trace(records.size ? '请输入 2 至 '+(records.size+1)+' 之间的整数记录号。' : '该表只有表头，没有数据记录。',true);
     return;
   }
   if (labels) {
@@ -59,7 +103,7 @@ $('lookup').onsubmit=event=>{
     selected=null;
     selectedRoom=records.get(n);
     sheet=selectedRoom.sheet;
-    trace('轮廓表 #'+n+' · '+sheet+' / '+roomSource(sheet,selectedRoom.room));
+    trace((report.dxf?'轮廓行 #':'轮廓表 #')+n+' · '+sheet+' / '+roomSource(sheet,selectedRoom.room));
   }
   render();
 };
@@ -94,7 +138,6 @@ function shape(name,attrs,caption) {
   if (caption != null) el.textContent = caption;
   $('plan').append(el);
   return el;
-  return el;
 }
 function draw() {
   $('plan').replaceChildren();
@@ -107,6 +150,7 @@ function draw() {
   }
   const targets = new Set(selectedRoom ? [selectedRoom.room] : selected ?
     (selected.candidates.length ? selected.candidates : [selected.claimed_room]) : []);
+  const missing = new Set(report.unclaimed.filter(r=>r.sheet===sheet).map(r=>r.room));
   const activeRooms=rooms.filter(r=>targets.has(r.id));
   $('focus').disabled=!activeRooms.length;
   focused=focused && activeRooms.length>0;
@@ -121,9 +165,10 @@ function draw() {
         coords.every(([,y])=>y<0) || coords.every(([,y])=>y>330)) continue;
     const active = selectedRoom?.room===room.id || selected?.candidates.includes(room.id);
     const claimed = selected?.claimed_room===room.id && !active;
-    shape('polygon',{points:coords.join(' '),fill:active?'#b9dfd9':'#dfebe9',
-      'fill-opacity':.7,stroke:claimed?'#c04d23':'#436669','stroke-width':active||claimed?2:1,
-      'stroke-dasharray':claimed?'6 3':'none'});
+    const absent=missing.has(room.id);
+    shape('polygon',{points:coords.join(' '),fill:active?'#b9dfd9':absent?'#fff0d7':'#dfebe9',
+      'fill-opacity':.7,stroke:claimed||absent?'#c04d23':'#436669','stroke-width':active||claimed?2:1,
+      'stroke-dasharray':claimed||absent?'6 3':'none'});
     let l=Infinity,r=-Infinity,t=Infinity,b=-Infinity;
     coords.forEach(([x,y])=>{l=Math.min(l,x); r=Math.max(r,x); t=Math.min(t,y); b=Math.max(b,y)});
     const tx=(l+r)/2, ty=t+(b-t)*.24;
@@ -226,7 +271,7 @@ function openJob(index) {
     $('batch').append(b);
   });
   const {report:data,labels:source}=jobs[index];
-  if (!data.ok) return showError(new Error(data.error));
+  if (!data.ok) return showError(new Error(useDXF?explainDXF(data.error):data.error));
   report=data;
   indexSources(data);
   filterRows();
@@ -241,12 +286,27 @@ function openJob(index) {
     item.append(node('b',n));
     $('stats').append(item);
   }
-  const src=node('span',source); src.id='source'; $('stats').append(src);
+  const summary=data.dxf?' · '+data.dxf.drawing_unit+' · 忽略 '+data.dxf.ignored_entities+' 个非目标实体':'';
+  const src=node('span',source+summary); src.id='source'; $('stats').append(src);
   const msgs=data.possible_swaps.map(s=>s.sheet+' · '+s.first_label+' 和 '+s.second_label+' 可能互换，请核对原图');
+  if (data.dxf && !data.decisions.length) msgs.push('未读取到标注，请确认待核对文字图层');
   if (data.unclaimed.length) msgs.push('缺标房间　'+data.unclaimed.map(r=>r.sheet+' / '+roomSource(r.sheet,r.room)).join('、'));
   $('info').textContent=msgs.join('。 ');
   $('info').hidden=!msgs.length;
   render();
+}
+function explainDXF(message) {
+  const tips=[
+    [/no model-space|layer names|layer suffix/,'请核实模型空间中的图层名和楼层后缀。'],
+    [/missing units|INSUNITS/,'请核实图纸单位。无单位的文件需要手动选择毫米、厘米或米。'],
+    [/reference|room ID/,'请为每个轮廓单独提供一个位于内部的基准房号，或在图层后标明房号。'],
+    [/expected an exact integer/,'请确认坐标能精确换算成整数毫米，且没有弧段或非平面实体。'],
+    [/closed LWPOLYLINE|bulge|vertex|simple non-degenerate/,'房间需要闭合、无自交且仅由直线段组成的轻量多段线。'],
+    [/alignment|MTEXT|single-line/,'请将房号处理成普通单行文字，并检查文字对齐方式。'],
+    [/binary|section|group pair|EOF|encoding|encoded data/,'请导出 UTF-8 文本 DXF，文件需包含完整的 ENTITIES 段。']
+  ];
+  const tip=tips.find(([re])=>re.test(message))?.[1]||'请检查 DXF 图层和实体类型。';
+  return tip+' '+message;
 }
 function showError(err) {
   reset();
@@ -257,12 +317,14 @@ function clearJobs() {
   generation++;
   jobs=[];
   $('batch').replaceChildren();
-  $('csv').disabled=true;
+  $('csv').disabled=$('print').disabled=$('html').disabled=true;
+  $('scope').textContent='报告包含全部版本、楼层和待复查项';
   reset();
 }
 function showJobs(results) {
   jobs=results;
-  $('csv').disabled=false;
+  $('csv').disabled=$('print').disabled=$('html').disabled=false;
+  $('scope').textContent='报告包含全部 '+jobs.length+' 个版本和所有楼层';
   openJob(Math.max(0,jobs.findIndex(j=>j.report.ok)));
 }
 function checkPair(rooms,labels) {
@@ -270,15 +332,34 @@ function checkPair(rooms,labels) {
 }
 for (const input of inputs) input.onchange=()=>{
   clearJobs();
-  input.nextElementSibling.textContent=input.files.length>1 ? input.files.length+' 份标注表' :
-    input.files[0]?.name || (input===$('rooms')?'选择房间轮廓':'选择文字标注（可多选）');
-  $('list').textContent='请选好两份 CSV 后点击“开始核对”。';
+  const drawing=input===$('drawing');
+  input.nextElementSibling.textContent=input.files.length>1 ? input.files.length+(drawing?' 份 DXF 文件':' 份标注表') :
+    input.files[0]?.name || (drawing?'选择 DXF 文件（可多选）':input===$('rooms')?'选择房间轮廓':'选择文字标注（可多选）');
+  $('list').textContent='请选好文件后点击“开始核对”。';
 };
 const decode=async file=>new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
 $('run').onclick=async()=>{
   clearJobs();
   const current=generation;
   try {
+    if (useDXF) {
+      const files=Array.from($('drawing').files);
+      if(!files.length) throw new Error('请先选择一份或多份 DXF 图纸。');
+      const results=[],settings=config();
+      for (const file of files) {
+        if (current!==generation) return;
+        $('list').textContent='正在核对 '+(results.length+1)+' / '+files.length;
+        let data;
+        try {
+          const text=await decode(file);
+          if(current!==generation) return;
+          data=JSON.parse(dxf_json(text,...settings,true));
+        } catch(err) { data={ok:false,error:err.message}; }
+        results.push({rooms:file.name,labels:file.name,report:data});
+      }
+      if(current===generation) showJobs(results);
+      return;
+    }
     const room=$('rooms').files[0], files=Array.from($('labels').files);
     if (!room || !files.length) throw new Error('请先选择轮廓和标注两个 CSV 文件。');
     const rooms=await decode(room);
@@ -305,6 +386,16 @@ $('run').onclick=async()=>{
 $('demo').onclick=()=>{
   for (const input of inputs) {input.value='';input.onchange();}
   const n=$('cases').selectedIndex;
+  setMode(n===4);
+  if(n===4) {
+    layerNames.forEach((id,i)=>$(id).value=defaults[i]);
+    $('unit').value='auto';
+    layerHint();
+    return showJobs(drawings.map((text,i)=>{
+      const name=i?'修正后 · after.dxf':'修正前 · before.dxf';
+      return {rooms:name,labels:name,report:JSON.parse(dxf_json(text,...defaults,'auto',true))};
+    }));
+  }
   const [rooms,...versions]=n?cases[n-1]:demo;
   showJobs(versions.map((labels,i)=>({
     rooms:n?'rooms.csv':'vertices.csv',
@@ -342,4 +433,20 @@ $('save').onclick=()=>{
 $('csv').onclick=()=>{
   if (jobs.length) download('layercheck-review.csv',reviewCSV(jobs),'text/csv;charset=utf-8');
 };
+$('html').onclick=()=>{
+  if(jobs.length) download('LayerCheck-report.html',reportHTML(jobs),'text/html;charset=utf-8');
+};
+function preparePrint() {
+  if(!jobs.length) return;
+  $('paperArea').innerHTML='<style>'+paperCSS+'</style>'+reportBody(jobs);
+  document.body.classList.add('report-ready');
+}
+if (typeof window!=='undefined') {
+  window.addEventListener('beforeprint',preparePrint);
+  window.addEventListener('afterprint',()=>{
+    document.body.classList.remove('report-ready');
+    $('paperArea').replaceChildren();
+  });
+  $('print').onclick=()=>{ if(jobs.length) window.print(); };
+}
 $('demo').onclick();

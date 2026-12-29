@@ -13,8 +13,10 @@ function csvCell(value) {
 }
 
 export function reviewCSV(jobs) {
-  const rows = [['任务','轮廓文件','标注文件','类别','楼层','标注记录号','标注ID','声明房号',
-    '横坐标mm','纵坐标mm','位置','声明次数','房号存在','候选房号','声明轮廓记录号','候选轮廓记录号','疑似互换对象','备注']];
+  const dxf=jobs.some(job=>job.report.dxf);
+  const rows = [['任务','轮廓文件','标注文件','类别','楼层',dxf?'标注实体行号':'标注记录号','标注ID','声明房号',
+    '横坐标mm','纵坐标mm','位置','声明次数','房号存在','候选房号',dxf?'声明轮廓实体行号':'声明轮廓记录号',
+    dxf?'候选轮廓实体行号':'候选轮廓记录号','疑似互换对象','备注']];
   const states = {matched:'相符',misplaced:'错位',boundary:'边界',overlap:'重叠',outside:'外部'};
   for (const [i,{rooms,labels,report:r}] of jobs.entries()) {
     const prefix = [i+1,rooms,labels];
