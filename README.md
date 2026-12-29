@@ -156,7 +156,11 @@ node --test tools/check.test.mjs tools/viewer.test.mjs
 
 在 Git 工作区可用 Python 3.10 以上运行 `python tools/verify-package.py`。它将 Mooncakes 归档逐项与受版本管理的文件核对，并在独立目录中解压、运行示例、重建离线页面及复测。此步骤不上传文件。CI 同时保留离线页面和验证过的源码包。
 
-更多验证见[包围盒树与公开几何对照](docs/verification.md)。可用 `node tools/benchmark.mjs` 本地复测 100、2,500 和 10,000 个房间的单层网格，结果不作为速度承诺。
+### 三版性能对照
+
+同机单层模拟网格中，连续核对 10,000 间房的中位耗时分别为原始版 0.0.1 的 2,316.83 毫秒、0.1.0 的 103.31 毫秒和 0.2.0 的 78.57 毫秒。新版本在这一场景下相对原始版和上版的速度分别为 29.49 倍和 1.31 倍。此结果限于 CSV 至 JSON 的核对流程。
+
+用 `node tools/benchmark.mjs` 可单测当前版本。完整的 100、2,500 和 10,000 间网格数据、首次调用计时与三版命令见[三版性能对照](docs/verification.md#三版性能对照)和[原始计时记录](docs/benchmarks.json)。
 
 ## Provenance
 
