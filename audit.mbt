@@ -37,7 +37,6 @@ pub fn Plan::audit(
   self : Plan,
   labels : Array[Label],
 ) -> Report raise InputError {
-  let counts : Map[(String, String), Int32] = Map([])
   let ids : Map[(String, String), Bool] = Map([])
   for index, label in labels {
     let id = (label.sheet, label.id)
@@ -51,6 +50,16 @@ pub fn Plan::audit(
       raise BadInput("label \{index+1}: repeated label ID on same sheet")
     }
     ids[id] = true
+  }
+  self.audit_validated(labels)
+}
+
+///|
+/// CSV decoding already validates names, coordinates and unique IDs
+/// while indexing source rows. Public in-memory callers go through audit.
+fn Plan::audit_validated(self : Plan, labels : Array[Label]) -> Report {
+  let counts : Map[(String, String), Int32] = Map([])
+  for label in labels {
     let key = (label.sheet, label.claim)
     counts[key] = counts.get_or_default(key, 0) + 1
   }

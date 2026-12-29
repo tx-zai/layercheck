@@ -83,6 +83,7 @@ priv struct Region {
   low : (Int32, Int32)
   high : (Int32, Int32)
   vertices : Array[(Int32, Int32)]
+  rectangle : Bool
 }
 
 ///|
@@ -142,6 +143,34 @@ fn insert_valid_outline(
     low: (left, bottom),
     high: (right, top),
     vertices: outline.vertices.copy(),
+    rectangle: axis_rectangle(outline.vertices),
+  }
+}
+
+///|
+/// A simple four-corner ring with every edge on an axis fills its box.
+/// Do not assume this of trapezoids, diamonds or concave polygons.
+fn axis_rectangle(v : Array[(Int32, Int32)]) -> Bool {
+  if v.length() != 4 {
+    return false
+  }
+  let (a, b, c, d) = (v[0], v[1], v[2], v[3])
+  (a.0 == b.0 && b.1 == c.1 && c.0 == d.0 && d.1 == a.1) ||
+  (a.1 == b.1 && b.0 == c.0 && c.1 == d.1 && d.0 == a.0)
+}
+
+///|
+fn Region::locate_inside_box(self : Region, p : (Int32, Int32)) -> Relation {
+  if !self.rectangle {
+    return locate(self.vertices, p)
+  }
+  if p.0 == self.low.0 ||
+    p.0 == self.high.0 ||
+    p.1 == self.low.1 ||
+    p.1 == self.high.1 {
+    Edge
+  } else {
+    In
   }
 }
 
@@ -162,7 +191,7 @@ pub fn Plan::check(
   let mut on_edge = false
   tree.visit(point, (id, region) => {
     if inside_box(region.low, region.high, point) {
-      match locate(region.vertices, point) {
+      match region.locate_inside_box(point) {
         Out => ()
         In => hits.push(id)
         Edge => {
@@ -172,7 +201,9 @@ pub fn Plan::check(
       }
     }
   })
-  hits.sort()
+  if hits.length() > 1 {
+    hits.sort()
+  }
   if on_edge {
     return Boundary(hits)
   }

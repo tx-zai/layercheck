@@ -62,6 +62,6 @@ fn load_csv_audit(
     room_index.get_or_init((row[0], row[1]), () => []).push(i + 1)
   }
   let label_index : Map[(String, String), Int32] = Map([])
-  let report = plan.audit(parse_label_rows(labels, label_index))
+  let report = plan.audit_validated(parse_label_rows(labels, label_index))
   ({ report, labels: label_index, rooms: room_index, }, outlines)
 }

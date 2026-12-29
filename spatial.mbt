@@ -20,8 +20,10 @@ fn index_sheets(sheets : Map[String, Map[String, Region]]) -> Plan {
 }
 
 ///|
-/// Split by median centre on the longer axis. Bounds include both
-/// endpoints. Sums of coordinates fit in Int32 even at +/- 10^9 mm.
+/// Partition on the midpoint of the longer axis, without sorting or
+/// allocating two copies of each level. For very biased partitions use
+/// a count split to bound depth even for concentric or skewed geometry.
+/// Doubled centres and sums of endpoints fit in Int32 at +/- 10^9 mm.
 fn spatial_tree(entries : Array[(String, Region)]) -> SpatialTree {
   let n = entries.length()
   if n <= 8 {
@@ -39,18 +41,33 @@ fn spatial_tree(entries : Array[(String, Region)]) -> SpatialTree {
     x1 = x1.max(r.high.0)
     y1 = y1.max(r.high.1)
   }
-  if x1 - x0 >= y1 - y0 {
-    entries.sort_by_key(e => e.1.low.0 + e.1.high.0)
-  } else {
-    entries.sort_by_key(e => e.1.low.1 + e.1.high.1)
+  let horizontal = x1 - x0 >= y1 - y0
+  let pivot = if horizontal { x0 + x1 } else { y0 + y1 }
+  let mut mid = 0
+  for i in 0..<n {
+    let r = entries[i].1
+    let centre = if horizontal {
+      r.low.0 + r.high.0
+    } else {
+      r.low.1 + r.high.1
+    }
+    if centre < pivot {
+      if mid != i {
+        let tmp = entries[mid]
+        entries[mid] = entries[i]
+        entries[i] = tmp
+      }
+      mid += 1
+    }
   }
-  let mid = n / 2
-  Branch(
-    (x0, y0),
-    (x1, y1),
-    spatial_tree(Array::makei(mid, i => entries[i])),
-    spatial_tree(Array::makei(n - mid, i => entries[mid + i])),
-  )
+  if mid < n / 4 || n - mid < n / 4 {
+    mid = n / 2
+  }
+  let right = Array::makei(n - mid, i => entries[mid + i])
+  while entries.length() > mid {
+    ignore(entries.pop())
+  }
+  Branch((x0, y0), (x1, y1), spatial_tree(entries), spatial_tree(right))
 }
 
 ///|
