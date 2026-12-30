@@ -147,14 +147,17 @@ moon test --target wasm --deny-warn
 moon test --target js --deny-warn
 moon run examples/demo
 moon coverage analyze
+moon coverage report -f full_summary
 moon build --target js --release
 node tools/viewer.mjs
 node --test tools/check.test.mjs tools/viewer.test.mjs
 ```
 
+[持续集成](https://github.com/tx-zai/layercheck/actions/workflows/verify.yml)在 Ubuntu、Windows 和 macOS 上分别运行 Wasm GC、Wasm、JS 和 Native 的常规与 Release 测试。上面的命令适用于无需本地 C 编译器的三个后端。若已安装 C 工具链（Windows 使用 MSVC），可运行 `moon test --target native --deny-warn`。给任一 `moon test` 命令加上 `--release` 即可复测 Release 模式。
+
 [网格验证](lattice_test.mbt)分别用两个矩形的并集和三角形的不等式独立计算 783 个位置的期望结果。集成测试检查退出码、样例报告和离线页面内嵌的计算模块。
 
-在 Git 工作区可用 Python 3.10 以上运行 `python tools/verify-package.py`。它将 Mooncakes 归档逐项与受版本管理的文件核对，并在独立目录中解压、运行示例、重建离线页面及复测。此步骤不上传文件。CI 同时保留离线页面和验证过的源码包。
+在 Git 工作区可用 Python 3.10 以上运行 `python tools/verify-package.py`。它将 Mooncakes 归档逐项与受版本管理的文件核对，并在独立目录中解压、运行示例、重建离线页面及复测。此步骤不上传文件。CI 在三个系统上执行打包复测，仅从 Ubuntu 任务保留离线页面和验证过的源码包。
 
 ### 三版性能对照
 

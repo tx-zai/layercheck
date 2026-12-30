@@ -26,6 +26,20 @@ fn reject_dxf(input : String) -> Bool {
 }
 
 ///|
+/// A failed preview must not expose any decisions or geometry parsed so far.
+fn expect_dxf_error(text : String, expected : String) -> Unit raise {
+  let actual = try {
+    ignore(audit_dxf(text))
+    ""
+  } catch {
+    BadInput(message) => message
+  }
+  assert_true(actual == expected, msg="expected \{expected}, got \{actual}")
+  let preview = @json.parse(audit_dxf_json(text, include_outlines=true))
+  assert_true(preview == { "ok": false, "error": Json(expected) })
+}
+
+///|
 test "exact decimal conversion does not shift a point across a wall" {
   assert_true(scaled_number("-1.23E+2", 1, 1) == -1230)
   assert_true(scaled_number(".0100", 3, 1) == 10)
@@ -33,6 +47,7 @@ test "exact decimal conversion does not shift a point across a wall" {
   for
     value in [
       ".", "NaN", "-1e", " 2", "123.00000001", "0.0001", "1000000001", "-1e40", "1e-99",
+      "0e10010",
     ] {
     let bad = try {
       ignore(scaled_number(value, 0, 1))
@@ -42,6 +57,106 @@ test "exact decimal conversion does not shift a point across a wall" {
     }
     assert_true(bad)
   }
+}
+
+///|
+test "centimetres scale both the outline and label and comments retain physical line numbers" {
+  let label = word("LABELS$F1", "001", "2.5", "1.7") + "5\nAB\n"
+  let text = drawing(ring_a + "999\ncomment\n" + label, unit="5")
+  let output = @json.parse(audit_dxf_json(text, include_outlines=true))
+  guard output is Object(root) else { fail("expected DXF report") }
+  guard root["dxf"] is Object(meta) else { fail("missing DXF metadata") }
+  guard root["decisions"] is Array([Object(d)]) else {
+    fail("expected one label")
+  }
+  assert_true(
+    meta["drawing_unit"] == "cm" && meta["source_kind"] == "entity_line",
+  )
+  assert_true(d["x_mm"] == 25 && d["y_mm"] == 17 && d["status"] == "matched")
+  assert_true(d["source_record"] == 41 && d["label_id"] == "AB")
+  assert_true(root["review_count"] == 0 && root["unclaimed"] == [])
+  guard root["outlines"] is Array([Object(room)]) else {
+    fail("expected one outline")
+  }
+  assert_true(room["vertices"] == [[0, 0], [40, 0], [40, 30], [0, 30]])
+  assert_true(
+    root["room_sources"] ==
+    [{ "sheet": "F1", "room": "001", "source_records": [15] }],
+  )
+}
+
+///|
+test "DXF rejects malformed section boundaries even after a complete room" {
+  let valid = drawing(ring_a)
+  let section = "0\nSECTION\n2\nENTITIES\n"
+  let end = "0\nENDSEC\n0\nEOF\n"
+  expect_dxf_error(
+    valid + "0\nEOF\n",
+    "DXF line 43: unexpected content after EOF",
+  )
+  expect_dxf_error(
+    valid.replace(old="0\nEOF\n", new=section + end),
+    "DXF line 43: duplicate ENTITIES section",
+  )
+  expect_dxf_error(drawing(section + ring_a), "DXF line 15: nested section")
+  expect_dxf_error(
+    valid.replace(old=end, new="0\nEOF\n"),
+    "DXF line 39: missing ENDSEC",
+  )
+  expect_dxf_error("0\nSECTION\n0\nEOF\n", "DXF line 3: expected section name")
+  expect_dxf_error("0\nENDSEC\n", "DXF line 1: orphan ENDSEC")
+  expect_dxf_error(ring_a, "DXF line 1: missing SECTION")
+  expect_dxf_error(
+    drawing("8\nROOMS\n" + ring_a),
+    "DXF line 15: missing entity type",
+  )
+}
+
+///|
+test "DXF rejects repeated or negative INSUNITS at the offending value" {
+  expect_dxf_error(
+    drawing(ring_a, unit="5\n9\n$INSUNITS\n70\n5"),
+    "DXF line 11: invalid or repeated INSUNITS",
+  )
+  expect_dxf_error(drawing(ring_a, unit="-1"), "DXF line 7: invalid INSUNITS")
+}
+
+///|
+test "DXF diagnoses missing coordinates and degenerate outlines before matching" {
+  expect_dxf_error(
+    drawing(ring_a.replace(old="10\n4.0\n", new="")),
+    "DXF line 27: missing vertex X",
+  )
+  expect_dxf_error(
+    drawing(ring_a.replace(old="20\n0\n", new="")),
+    "DXF line 25: missing vertex Y",
+  )
+  expect_dxf_error(
+    drawing(ring_a.replace(old="10\n4.0\n", new="10\n0\n")),
+    "DXF line 15: expected a simple non-degenerate room outline",
+  )
+  expect_dxf_error(
+    drawing(ring_a + "90\n4\n"),
+    "DXF line 39: duplicate group 90",
+  )
+}
+
+///|
+test "DXF rejects missing rooms, invalid layers, duplicate handles and elevated alignment" {
+  let label = word("LABELS$F1", "001", "2", "1") + "5\nAB\n"
+  expect_dxf_error(drawing(label), "DXF: no model-space room outlines on ROOMS")
+  expect_dxf_error(
+    drawing(ring_a + word("LABELS$F1$bad", "001", "2", "1")),
+    "DXF line 39: invalid layer suffix",
+  )
+  expect_dxf_error(
+    drawing(ring_a + label + label),
+    "DXF line 51: duplicate label handle",
+  )
+  expect_dxf_error(
+    drawing(ring_a + label + "72\n1\n11\n2\n21\n1\n31\n1\n"),
+    "DXF line 39: nonzero alignment Z",
+  )
 }
 
 ///|

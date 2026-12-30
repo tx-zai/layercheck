@@ -11,3 +11,19 @@ test "viewer and CLI export the same audit but only preview carries full geometr
   assert_true(viewer.contains("\"status\":\"matched\""))
   assert_true(@bridge.run(rooms, "wrong") == @bridge.preview(rooms, "wrong"))
 }
+
+///|
+test "DXF bridge forwards custom layers, unit override and preview flag" {
+  let text = "0\nSECTION\n2\nENTITIES\n" +
+    "0\nLWPOLYLINE\n8\nWALLS\n70\n1\n90\n3\n10\n0\n20\n0\n10\n5\n20\n0\n10\n0\n20\n5\n" +
+    "0\nTEXT\n8\nIDS\n1\n001\n10\n1\n20\n1\n" +
+    "0\nTEXT\n8\nNOTES\n1\n001\n10\n1.5\n20\n1\n0\nENDSEC\n0\nEOF\n"
+  let cli = @bridge.dxf(text, "WALLS", "IDS", "NOTES", "cm", false)
+  let viewer = @bridge.dxf(text, "WALLS", "IDS", "NOTES", "cm", true)
+  for report in [cli, viewer] {
+    assert_true(report.contains("\"status\":\"matched\""))
+    assert_true(report.contains("\"x_mm\":15"))
+  }
+  assert_false(cli.contains("\"outlines\""))
+  assert_true(viewer.contains("\"outlines\""))
+}

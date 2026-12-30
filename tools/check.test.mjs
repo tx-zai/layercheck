@@ -172,6 +172,26 @@ test('real text DXF pair resolves source lines, duplicate floor numbers and a mi
   assert.equal(JSON.parse(after.stdout).decisions.length,6);
 });
 
+test('a late DXF error discards the entire audit and leaves the next file intact',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'lc-dxf-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const path=join(dir,'after-eof.dxf');
+  const lines=readFileSync(dxfAfter,'utf8').trimEnd().split(/\r?\n/);
+  const error='DXF line '+(lines.length+1)+': unexpected content after EOF';
+  writeFileSync(path,[...lines,'0','EOF',''].join('\r\n'));
+  const single=run('--dxf',path);
+  assert.equal(single.status,2);
+  assert.equal(single.stdout,'');
+  assert.equal(single.stderr.trim(),'LayerCheck: '+error);
+  const batch=run('--dxf','--batch',path,dxfAfter);
+  assert.equal(batch.status,2);
+  const {jobs,totals}=JSON.parse(batch.stdout);
+  assert.deepEqual(jobs[0].report,{ok:false,error});
+  assert.equal(jobs[1].report.ok,true);
+  assert.equal(jobs[1].report.decisions.length,6);
+  assert.deepEqual(totals,{files:2,failed:1,review_count:0,unclaimed:0,possible_swaps:0});
+});
+
 test('DXF batch isolates unsupported inputs and preserves source units in CSV and JSON',()=>{
   const args=['--batch','--dxf',dxfBefore,'examples/labels.csv',dxfAfter];
   const mixed=run(...args);

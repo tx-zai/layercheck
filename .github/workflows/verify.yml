@@ -7,8 +7,20 @@ permissions:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    # Keep checkout, generated interfaces and package inputs byte-identical on Windows.
+    env:
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'false'
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -16,11 +28,23 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - name: Install stable MoonBit
-        shell: bash
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install stable MoonBit on Linux and macOS
+        if: runner.os != 'Windows'
         run: |
           curl -fsSL --retry 3 https://cli.moonbitlang.com/install/unix.sh | bash
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Install stable MoonBit on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:MOON_TOOLCHAIN_ROOT = Join-Path $env:RUNNER_TEMP 'moon'
+          $installer = Join-Path $env:RUNNER_TEMP 'install-moonbit.ps1'
+          Invoke-WebRequest -Uri https://cli.moonbitlang.com/install/powershell.ps1 -MaximumRetryCount 3 -OutFile $installer
+          & $installer
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value "$env:MOON_TOOLCHAIN_ROOT\bin" -Encoding utf8
       - name: Check formatting, public interfaces and diagnostics
         run: |
           moon version --all
@@ -29,13 +53,19 @@ jobs:
           moon info
           git diff --exit-code
           moon doc
-      - name: Exercise three backends
+      - name: Test all four backends in debug and release
         run: |
-          moon test --target wasm-gc --deny-warn
-          moon test --target wasm --deny-warn
-          moon test --target js --deny-warn
+          for target in wasm-gc wasm js native; do
+            echo "::group::$target"
+            moon test --target "$target" --deny-warn
+            moon test --target "$target" --deny-warn --release
+            echo "::endgroup::"
+          done
+      - name: Run demo and report coverage
+        run: |
           moon run examples/demo
           moon coverage analyze
+          moon coverage report -f full_summary
       - name: Verify CLI and offline viewer
         run: |
           moon build --target js --release
@@ -44,14 +74,17 @@ jobs:
       - name: Run reproducible grid checks up to ten thousand rooms
         run: node tools/benchmark.mjs
       - name: Verify Mooncakes contents and rebuild from the archive
-        run: python3 tools/verify-package.py
+        run: python tools/verify-package.py
+      # Keep the existing download names with a single producer per run.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: runner.os == 'Linux'
         with:
           name: LayerCheck
           path: _build/LayerCheck.html
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: runner.os == 'Linux'
         with:
           name: LayerCheck-mooncakes
           path: _build/verified/*.zip
