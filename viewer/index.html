@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline'; connect-src 'none'">
-<title>LayerCheck 0.2.0 · 房间标注核对</title>
+<title>LayerCheck 0.2.0 · 房号标注核对</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:light;--ink:#152d39;--muted:#536c74;--teal:#08766c;--line:#d3e0df}
@@ -104,14 +104,14 @@ header .build{color:#08766c;font-size:12px;border:1px solid #b9d6cf;border-radiu
 }
 @media(max-width:670px){.tools{padding:10px}.tools .spacer,#exports .spacer{display:none}#exports small{width:100%}.tools select{max-width:100%}#stats span{font-size:12px}#stats b{font-size:21px;margin-left:6px}.legend{gap:10px}#source{width:100%}#list button{grid-template-columns:minmax(52px,1fr) 1.35fr auto}.tag{white-space:normal}}
 </style>
-<header><span class="logo"></span><h1>LayerCheck</h1><span class="build">0.2.0</span><span class="sub">房间标注核对</span><span class="spacer"></span><small>本地运行 · 数据留在本机</small></header>
+<header><span class="logo"></span><h1>LayerCheck</h1><span class="build">0.2.0</span><span class="sub">房号标注核对</span><span class="spacer"></span><small>离线运行 · 文件仅在本机处理</small></header>
 <main>
 <div class="tools">
 <div class="row">
 <div class="modes" role="group" aria-label="输入类型"><button id="modeDXF" aria-pressed="false">DXF 图纸</button><button id="modeCSV" aria-pressed="true">CSV 表格</button></div>
 <div class="row" id="csvInputs">
-<label class="file"><input id="rooms" type="file" accept=".csv">① <span>选择房间轮廓</span></label>
-<label class="file"><input id="labels" type="file" accept=".csv" multiple>② <span>选择文字标注（可多选）</span></label>
+<label class="file"><input id="rooms" type="file" accept=".csv">① <span>选择轮廓表</span></label>
+<label class="file"><input id="labels" type="file" accept=".csv" multiple>② <span>选择标注表（可多选）</span></label>
 </div>
 <label class="file" id="dxfInput" hidden><input id="drawing" type="file" accept=".dxf" multiple><span>选择 DXF 文件（可多选）</span></label>
 <button id="run">开始核对</button><span class="spacer"></span>
@@ -125,13 +125,13 @@ header .build{color:#08766c;font-size:12px;border:1px solid #b9d6cf;border-radiu
 <label>待核对文字<input id="labelLayer" value="LABELS"></label>
 <label>图纸单位<select id="unit"><option value="auto">读取图纸单位</option><option value="mm">毫米 · mm</option><option value="cm">厘米 · cm</option><option value="m">米 · m</option></select></label>
 </div>
-<p>选择 UTF-8 文本 DXF。用闭合直线多段线表示房间，基准房号和待核对文字应在不同图层。默认 F1，多层可在图层名后加 $F2 等后缀。也可用 ROOMS$F1$001 直接指定房号。无单位时请手动选择。</p>
+<p>仅支持 UTF-8 文本 DXF。房间轮廓须为闭合直线多段线，基准文字与待核对文字须位于不同图层。默认楼层为 F1。图层后缀 <code>$F2</code> 指定楼层，<code>ROOMS$F1$001</code> 同时指定楼层和房号。图纸未声明单位时，请手动选择。</p>
 </details>
 </div>
-<div id="exports" class="row"><small id="scope">报告包含全部版本、楼层和待复查项</small><div class="spacer"></div>
+<div id="exports" class="row"><small id="scope">JSON 仅导出当前版本，其余格式包含全部版本</small><div class="spacer"></div>
 <button id="save" disabled>当前 JSON</button><button id="csv" disabled>复查清单 CSV</button>
 <button id="html" disabled>保存报告 HTML</button><button id="print" disabled>打印 / 存为 PDF</button></div>
-<div id="batch" role="group" aria-label="切换标注版本"></div>
+<div id="batch" role="group" aria-label="切换核对版本"></div>
 <div id="error" role="alert" hidden></div>
 <div id="stats" aria-live="polite"></div>
 <div id="info" hidden></div>
@@ -146,27 +146,27 @@ header .build{color:#08766c;font-size:12px;border:1px solid #b9d6cf;border-radiu
 <div id="trace" role="status" aria-live="polite"></div>
 </form>
 <div class="grid">
-<section><div class="row"><h2>平面定位</h2><span class="spacer"></span><button id="focus" disabled>聚焦选中</button><div id="floors"></div></div>
+<section><div class="row"><h2>平面定位</h2><span class="spacer"></span><button id="focus" disabled>局部放大</button><div id="floors"></div></div>
 <svg viewBox="0 0 620 330" id="plan" role="img" aria-label="按楼层绘制的房间轮廓和文字插入点"></svg>
 <div class="legend"><span style="--color:#08766c">相符</span><span style="--color:#c04d23">错位</span><span style="--color:#a16a03">边界或重叠</span><span style="--color:#76509d">外部</span></div>
-<small id="floorHint">橙色虚线标出声明但未命中的房间，浅黄色表示缺标。点旁为标注 ID。</small>
+<small id="floorHint">橙色虚线表示缺标房间或未命中的声明房间，浅黄色填充表示缺标。点位旁显示标注 ID。</small>
 </section>
-<section><div class="row"><h2>标注明细</h2><span class="spacer"></span><label><input id="issues" type="checkbox"> 只看待复查</label></div>
-<input id="search" type="search" aria-label="搜索标注" placeholder="查找楼层、标注 ID、房号或候选房号">
+<section><div class="row"><h2>标注明细</h2><span class="spacer"></span><label><input id="issues" type="checkbox"> 仅显示待复查项</label></div>
+<input id="search" type="search" aria-label="搜索标注" placeholder="按楼层、标注 ID、声明房号或候选房号检索">
 <div id="list">正在载入本地示例…</div>
 <div id="pager" class="row" hidden><button id="prev">上一页</button><small id="page"></small><button id="next">下一页</button></div></section>
 </div>
 <details><summary>输入格式与判定规则</summary>
-<p>DXF 模式按模型空间中所选图层核对。支持二维闭合直线 LWPOLYLINE、TEXT、单行纯文本 MTEXT。每个未在图层中命名的房间需有一个独立基准点，位于唯一房间内部。图框、说明等其他图层以及图纸空间不参与核对。没有检测到待核对文字时按全部缺标处理，请核实图层名。弧段、块内实体、富文本、DWG 与非整毫米坐标需预处理。实体行号指原始 DXF 中实体起始组码 0 所在行。标注 ID 优先取实体句柄。</p>
-<p>打印和保存 HTML 使用全部版本，含失败信息，不受搜索、分页、聚焦或当前楼层影响。浏览器打印时可选择另存为 PDF。</p>
-<p>选择一份轮廓，可同时选择多份标注表。每份独立核对，点选版本切换，失败的版本单列。也可以载入房号互换、共墙边界或跨层凹角示例，切换修正前后查看变化。</p>
-<p>点选图上的标注或右侧明细，再点“聚焦选中”查看局部。搜索和筛选只影响明细。JSON 导出当前版本，复查清单 CSV 包含所有版本的汇总、待复查项、缺标和失败信息。表格软件导入时请将编号设为文本，保留前导零。</p>
-<p>原始记录回查按两份文件各自的 CSV 记录编号。引号内的换行不另计，筛选和顶点排序不会改变编号。输入标注表记录号可选中该标注，输入任一轮廓表记录号可高亮所属房间。多边形列出原文件中该房间的全部顶点记录。</p>
-<p>文件使用 UTF-8 编码，首行字段名和顺序如下。单位为毫米，坐标必须是绝对值不超过 10 亿的整数。请将房号列作为文本保留前导零。</p>
-<p>矩形轮廓 <code>sheet,room,x1_mm,y1_mm,x2_mm,y2_mm</code><br>
-或单环多边形 <code>sheet,room,vertex,x_mm,y_mm</code>，顶点编号从 1 连续递增。<br>
-文字标注 <code>label_id,sheet,claimed_room,x_mm,y_mm</code></p>
-<p>汇总和明细涵盖全部楼层。选择明细可定位到对应楼层。几何结果根据文字插入点判定。错位提示不会改动文件。重复声明、房号不存在都需要复查。缺标指没有任何文字声明该房号。点落在共墙、重叠区域时保留全部候选。图形仅做定位，房号在轮廓包围盒的上部显示。</p>
+<p><strong>DXF 实体范围</strong>　系统仅核对模型空间中目标图层上的直接实体，支持二维闭合直线多段线 <code>LWPOLYLINE</code>、<code>TEXT</code> 和单行纯文本 <code>MTEXT</code>。其他图层与图纸空间中的实体不参与核对。弧段、块内实体、富文本、DWG 文件及非整毫米坐标须预处理。</p>
+<p><strong>基准房号</strong>　未通过轮廓图层名指定房号时，每个房间须有一条独立的基准文字，其定位点须严格位于唯一房间内部。若未读取到待核对文字，所有房间均计为缺标，请核实标注图层名。</p>
+<p><strong>CSV 文件</strong>　选择一份轮廓表和一份或多份标注表。每份标注表独立核对，失败版本单独列出。文件编码为 UTF-8。坐标单位为毫米，取值为绝对值不超过 1,000,000,000 的整数。表头字段与顺序如下。</p>
+<p>矩形轮廓　<code>sheet,room,x1_mm,y1_mm,x2_mm,y2_mm</code><br>
+多边形轮廓　<code>sheet,room,vertex,x_mm,y_mm</code>（单环，各房间顶点从 1 连续编号）<br>
+文字标注　<code>label_id,sheet,claimed_room,x_mm,y_mm</code></p>
+<p><strong>位置判定</strong>　声明房号来自标注文字，候选房号由同层房间轮廓与文字插入点的位置关系确定。边界判定优先，共墙或重叠区域保留全部候选房号。位置不相符、声明房号不存在或重复声明时，标注须复查。未被任何标注声明的房间计为缺标。系统不修改原始文件。</p>
+<p><strong>平面定位</strong>　汇总与明细覆盖全部楼层。选择插入点或标注明细可定位至对应楼层，使用“局部放大”查看相关轮廓。房号显示在轮廓包围盒上部，图形仅供定位。内置示例提供房号互换、共墙边界与跨层凹角的修正前后对照。</p>
+<p><strong>来源回查</strong>　DXF 行号指实体起始组码 0 所在的物理行，标注 ID 优先采用实体句柄。CSV 的轮廓表与标注表按逻辑记录独立编号，引号内换行不增加记录数。筛选和顶点排序不改变编号。输入标注记录号可定位至标注，输入任一顶点记录号可高亮所属房间并查看全部顶点记录号。</p>
+<p><strong>导出范围</strong>　JSON 导出当前版本。复查清单 CSV 包含全部版本的汇总、待复查标注、缺标房间和失败信息。导入电子表格时，请将编号列设为文本以保留前导零。HTML 报告与打印内容覆盖全部版本和楼层，浏览器打印支持另存为 PDF。检索、筛选、分页和局部缩放均不改变导出范围。</p>
 </details>
 <details><summary>开源许可与第三方声明</summary><pre id="notices"><!--NOTICES--></pre></details>
 </main>

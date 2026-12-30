@@ -64,7 +64,7 @@ test('all three comparison examples switch versions and export both reports', as
     ui.focus.onclick();
     assert.equal(ui.focus.textContent,'显示全层');
     ui.batch.children[1].onclick();
-    assert.equal(ui.focus.textContent,'聚焦选中');
+    assert.equal(ui.focus.textContent,'局部放大');
     assert.equal(ui.stats.children[1].children[0].textContent,0);
     ui.csv.onclick();
     const data=await ui.downloads.at(-1).text();
@@ -136,7 +136,7 @@ test('DXF demo can trace CAD entity lines, restore full context and export every
   assert.match(ui.trace.textContent,/004.*基准行 #2399/);
   ui.table.value='labels';
   ui.lookup.onsubmit({preventDefault(){}});
-  assert.match(ui.trace.textContent,/找不到/);
+  assert.match(ui.trace.textContent,/未找到对应实体/);
   ui.batch.children[1].onclick();
   ui.search.value='nonexistent';ui.search.oninput();
   assert.equal(ui.stats.children[1].children[0].textContent,0);
